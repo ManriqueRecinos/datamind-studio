@@ -214,7 +214,7 @@
 
         rulesCardsGrid.innerHTML = filtered.map(rule => {
             const meta = categoryMeta[rule.category] || { label: rule.category, bg: 'bg-slate-50 text-slate-600 border-slate-200' };
-            const conceptShort = (rule.metadata && rule.metadata.concept_short_name) ? rule.metadata.concept_short_name : '';
+            const conceptShort = (rule.metadata && (rule.metadata.concept_name || rule.metadata.concept_short_name)) ? (rule.metadata.concept_name || rule.metadata.concept_short_name) : '';
             const previewText = (rule.content || '').substring(0, 160) + ((rule.content || '').length > 160 ? '...' : '');
 
             return `
@@ -301,7 +301,9 @@
             `;
         }
 
-        const conceptLabel = meta.concept_long_name
+        const conceptLabel = meta.concept_name
+            ? meta.concept_name
+            : meta.concept_long_name
             ? `[${meta.concept_short_name || ''}] ${meta.concept_long_name}`
             : (meta.concept_id || 'Sin concepto');
 
