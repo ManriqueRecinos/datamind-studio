@@ -154,7 +154,7 @@ class TrainingController extends Controller
             'title' => 'nullable|string|max:255',
             'department' => 'nullable|string|max:100',
             'connection_id' => 'nullable|string',
-            'node_id' => 'required|string',
+            'node_id' => 'nullable|string',
         ], [
             'node_id.required' => 'Elige el nodo al que pertenece este conocimiento.',
         ]);

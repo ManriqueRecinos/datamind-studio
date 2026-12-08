@@ -54,15 +54,11 @@
             <input type="hidden" id="trainCategoryInput" value="custom_relation">
 
             <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Nodo</label>
-                        <div class="flex items-center gap-2">
-                            <div class="flex-1 min-w-0"><select id="trainingNodeSelect" name="node_id" class="w-full"><option value="">Cargando nodos…</option></select></div>
-                            <button type="button" id="btnCreateNode" title="Crear nodo" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-slate-800 rounded-lg cursor-pointer whitespace-nowrap">
-                                <i class="fa-solid fa-plus text-datamind-primary"></i> Nodo
-                            </button>
-                        </div>
-                        <p class="mt-1 text-[10px] text-slate-400">Los conceptos y su léxico van en el <a href="{{ route('training.dictionary.index') }}" class="underline">Diccionario de negocio</a>.</p>
-                    </div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Vista</label>
+                <select id="trainingViewSelect" name="view_id" class="w-full px-3 py-1.5 border border-slate-300 bg-white text-xs text-slate-800 rounded-lg">
+                    <option value=""></option>
+                </select>
+            </div>
 
             <!-- BLOQUE ASISTIDO 1: Relación entre Tablas (Simple y visual) -->
             <div id="customRelationFields" class="space-y-3 p-3 bg-slate-50/80 border border-slate-200 rounded-lg">
@@ -197,11 +193,12 @@
     </div>
 </x-modal>
 
-
 <script src="{{ asset('js/concept_picker.js') }}?v={{ filemtime(public_path('js/concept_picker.js')) }}"></script>
 <script>
-    // Selector buscable de Nodo del formulario de enseñanza
-    document.addEventListener('DOMContentLoaded', () => {
-        ConceptPicker.init({ node: '#trainingNodeSelect', createNode: '#btnCreateNode' });
-    });
+        // Selector de «Vista» (buscable, de momento sin opciones; se definirá más adelante)
+        document.addEventListener('DOMContentLoaded', async () => {
+            if (!window.ConceptPicker) return;
+            await ConceptPicker.ensureSelect2();
+            ConceptPicker.enhance(document.getElementById('trainingViewSelect'), 'Selecciona una vista…');
+        });
 </script>

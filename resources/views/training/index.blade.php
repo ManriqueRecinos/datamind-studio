@@ -128,15 +128,11 @@
                         <div class="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden custom-scrollbar p-5">
                         <form id="formTrainKnowledgeView" onsubmit="return false;" class="space-y-3">
                         <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Nodo</label>
-                        <div class="flex items-center gap-2">
-                            <div class="flex-1 min-w-0"><select id="trainingNodeSelect" name="node_id" class="w-full"><option value="">Cargando nodos…</option></select></div>
-                            <button type="button" id="btnCreateNode" title="Crear nodo" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-slate-800 rounded-none cursor-pointer whitespace-nowrap">
-                                <i class="fa-solid fa-plus text-datamind-primary"></i> Nodo
-                            </button>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Vista</label>
+                            <select id="trainingViewSelect" name="view_id" class="w-full px-3 py-1.5 border border-slate-300 bg-white text-xs text-slate-800 rounded-none">
+                                <option value=""></option>
+                            </select>
                         </div>
-                        <p class="mt-1 text-[10px] text-slate-400">Los conceptos y su léxico van en el <a href="{{ route('training.dictionary.index') }}" class="underline">Diccionario de negocio</a>.</p>
-                    </div>
                         <input type="hidden" id="trainCategoryInput" value="custom_relation">
 
                         <!-- Campos Asistidos para Unión JOIN -->
@@ -224,9 +220,9 @@
                         </span>
                         <div class="flex items-center gap-1 border border-slate-200 bg-white px-2 py-0.5 rounded-none text-xs">
                             <div class="flex items-center gap-1.5 bg-slate-100 px-2.5 py-1 border border-slate-200 mr-2">
-                                <span class="text-[10px] font-bold text-slate-500 uppercase">Nodo:</span>
+                                <span class="text-[10px] font-bold text-slate-500 uppercase">Vista:</span>
                                 <select id="filterConceptSelect" class="bg-transparent border-0 text-xs font-bold text-slate-800 focus:outline-hidden cursor-pointer py-0.5">
-                                    <option value="all">Todos los nodos</option>
+                                    <option value="all">Todas las vistas</option>
                                 </select>
                             </div>
                             <span class="text-[10px] font-bold text-slate-500 uppercase">Categoría:</span>
@@ -324,10 +320,7 @@
             <form id="formIngestFile" class="p-4 space-y-3.5 text-xs">
                 @csrf
                 <div>
-                    <label class="block font-bold text-slate-700 mb-1">Nodo</label>
-                    <select id="ingestNodeSelect" name="node_id" class="w-full"><option value="">Cargando nodos…</option></select>
-                </div>
-
+                    <label class="block font-bold text-slate-700 mb-1">Título del Documento / Proceso</label>
                     <input type="text" id="ingestTitleInput" placeholder="Ej: Manual de Procedimientos y Políticas de Inventario"
                            class="w-full px-3 py-1.5 border border-slate-200 bg-white text-xs text-slate-800 rounded-none focus:outline-hidden">
                 </div>
@@ -382,44 +375,37 @@
         <script src="{{ asset('js/query_builder.js') }}"></script>
         <script src="{{ asset('js/training_view.js') }}"></script>
     </x-slot:scripts>
-        <script src="{{ asset('js/concept_picker.js') }}?v={{ filemtime(public_path('js/concept_picker.js')) }}"></script>
 
-        <script>
-            (function () {
-                // Filtro de reglas por concepto (nombres de concepto de todos los nodos)
-                async function loadConceptFilter() {
-                    const filterSel = document.getElementById('filterConceptSelect');
-                    if (!filterSel) return;
-                    try {
-                        const res = await fetch('/training/knowledge-graph/graph', { headers: { 'Accept': 'application/json' } });
-                        if (!res.ok) return;
-                        const graph = await res.json();
-                        filterSel.innerHTML = '<option value="all">Todos los nodos</option>' +
-                            (graph.nodes || []).map(n => `<option value="${n.name}">${n.name}</option>`).join('');
-                    } catch (e) {}
-                }
-
-                document.addEventListener('DOMContentLoaded', () => {
-                    loadConceptFilter();
-                    ConceptPicker.init({ node: '#trainingNodeSelect', createNode: '#btnCreateNode' });
-                    ConceptPicker.init({ node: '#ingestNodeSelect' });
-                    function applyConceptFilter() {
-                        const val = (document.getElementById('filterConceptSelect')?.value || 'all').toLowerCase();
-                        document.querySelectorAll('.rule-card').forEach(card => {
-                            if (val === 'all') {
-                                card.classList.remove('hidden');
-                            } else {
-                                const cardConcept = (card.getAttribute('data-concept') || '').toLowerCase();
-                                card.classList.toggle('hidden', cardConcept !== val);
-                            }
-                        });
-                    }
-                    document.getElementById('filterConceptSelect')?.addEventListener('change', applyConceptFilter);
-                    document.getElementById('filterCategorySelect')?.addEventListener('change', () => {
-                        setTimeout(applyConceptFilter, 50);
-                    });
-                });
-            })();
-        </script>
     @include('settings.partials.settings-spa-nav')
 </x-app-layout>
+
+
+<script src="{{ asset('js/concept_picker.js') }}?v={{ filemtime(public_path('js/concept_picker.js')) }}"></script>
+<script>
+    (function () {
+        // Selector de «Vista» (buscable, de momento sin opciones; se definirá más adelante)
+        document.addEventListener('DOMContentLoaded', async () => {
+            if (!window.ConceptPicker) return;
+            await ConceptPicker.ensureSelect2();
+            ConceptPicker.enhance(document.getElementById('trainingViewSelect'), 'Selecciona una vista…');
+        });
+
+        document.addEventListener('DOMContentLoaded', () => {
+            function applyConceptFilter() {
+                const val = (document.getElementById('filterConceptSelect')?.value || 'all').toLowerCase();
+                document.querySelectorAll('.rule-card').forEach(card => {
+                    if (val === 'all') {
+                        card.classList.remove('hidden');
+                    } else {
+                        const cardConcept = (card.getAttribute('data-concept') || '').toLowerCase();
+                        card.classList.toggle('hidden', cardConcept !== val);
+                    }
+                });
+            }
+            document.getElementById('filterConceptSelect')?.addEventListener('change', applyConceptFilter);
+            document.getElementById('filterCategorySelect')?.addEventListener('change', () => {
+                setTimeout(applyConceptFilter, 50);
+            });
+        });
+    })();
+</script>

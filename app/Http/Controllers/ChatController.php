@@ -251,7 +251,7 @@ class ChatController extends Controller
             'title' => 'required|string|min:3|max:255',
             'content' => 'required|string|min:5|max:4000',
             'connection_id' => 'nullable|string',
-            'node_id' => 'required|string',
+            'node_id' => 'nullable|string',
             'source_table' => 'nullable|string',
             'source_column' => 'nullable|string',
             'target_table' => 'nullable|string',
