@@ -124,9 +124,7 @@
                 <label class="block text-[10px] font-bold text-slate-500 uppercase">Conexión de base de datos
                     <select name="connection_id" class="mt-1 w-full text-xs p-2 border border-slate-200"><option value="">— Sin restricción —</option></select>
                 </label>
-                <label class="block text-[10px] font-bold text-slate-500 uppercase">Tablas permitidas <span class="normal-case font-normal">(separadas por coma; vacío = todas)</span>
-                    <input name="allowed_tables" class="mt-1 w-full text-xs p-2 border border-slate-200" placeholder="op, op_movimiento, rutas">
-                </label>
+                <p class="text-[10px] text-slate-400 leading-snug"><i class="fa-solid fa-circle-info"></i> Las tablas se indican en cada regla que enseñes dentro de este nodo.</p>
                 <div class="flex gap-2 pt-1">
                     <button type="submit" class="flex-1 px-3 py-1.5 text-xs font-bold bg-datamind-primary text-white">Guardar nodo</button>
                     <button type="button" id="kgDeleteNode" class="px-3 py-1.5 text-xs font-bold border border-rose-300 text-rose-600 hover:bg-rose-50"><i class="fa-solid fa-trash"></i></button>
@@ -192,9 +190,10 @@
                     <label class="block text-[10px] font-bold text-slate-500 uppercase">Preguntas de ejemplo (una por línea)
                         <textarea name="question_examples" rows="2" class="mt-1 w-full text-xs p-2 border border-slate-200" placeholder="¿Dónde está la OP OTS-150423?"></textarea>
                     </label>
-                    <label class="block text-[10px] font-bold text-slate-500 uppercase">Tablas involucradas * (separadas por coma)
-                        <input name="tables" class="mt-1 w-full text-xs p-2 border border-slate-200" placeholder="op, op_movimiento">
-                    </label>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase">Tablas involucradas *</label>
+                        <select name="tables" multiple class="kg-tables w-full" data-placeholder="Elige o escribe las tablas…"></select>
+                    </div>
                     <div>
                         <div class="flex items-center justify-between">
                             <span class="text-[10px] font-bold text-slate-500 uppercase">Joins</span>
@@ -233,6 +232,10 @@
                     <label class="block text-[10px] font-bold text-slate-500 uppercase">SQL * (solo SELECT)
                         <textarea name="sql" rows="6" class="mt-1 w-full text-xs p-2 border border-slate-200 font-mono"></textarea>
                     </label>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase">Tablas que usa <span class="normal-case font-normal">(vacío = se toman del SQL; el SQL solo podrá usar estas)</span></label>
+                        <select name="sql_tables" multiple class="kg-tables w-full" data-placeholder="Elige o escribe las tablas…"></select>
+                    </div>
                     <label class="block text-[10px] font-bold text-slate-500 uppercase">Columnas esperadas (separadas por coma)
                         <input name="expected_columns" class="mt-1 w-full text-xs p-2 border border-slate-200">
                     </label>
@@ -254,6 +257,10 @@
                         </div>
                         <div id="kgVars" class="space-y-1.5 mt-1" data-cols="name:Variable,source_column:Columna origen,description:Descripción"></div>
                     </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase">Tablas de origen</label>
+                        <select name="kpi_tables" multiple class="kg-tables w-full" data-placeholder="Tablas de las que salen las variables…"></select>
+                    </div>
                     <label class="block text-[10px] font-bold text-slate-500 uppercase">Interpretación
                         <textarea name="interpretation" rows="2" class="mt-1 w-full text-xs p-2 border border-slate-200"></textarea>
                     </label>
@@ -271,7 +278,7 @@
     </div>
 
     <x-slot:scripts>
-        <script src="{{ asset('js/concept_picker.js') }}"></script>
-        <script src="{{ asset('js/knowledge_graph.js') }}"></script>
+        <script src="{{ asset('js/concept_picker.js') }}?v={{ filemtime(public_path('js/concept_picker.js')) }}"></script>
+        <script src="{{ asset('js/knowledge_graph.js') }}?v={{ filemtime(public_path('js/knowledge_graph.js')) }}"></script>
     </x-slot:scripts>
 </x-app-layout>

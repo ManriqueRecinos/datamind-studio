@@ -398,7 +398,7 @@
         <script src="{{ asset('js/query_builder.js') }}"></script>
         <script src="{{ asset('js/training_view.js') }}"></script>
     </x-slot:scripts>
-        <script src="{{ asset('js/concept_picker.js') }}"></script>
+        <script src="{{ asset('js/concept_picker.js') }}?v={{ filemtime(public_path('js/concept_picker.js')) }}"></script>
 
         <script>
             (function () {

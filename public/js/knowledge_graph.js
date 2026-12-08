@@ -101,7 +101,24 @@
     }
     function savePositions() { localStorage.setItem(POS_KEY, JSON.stringify(state.positions)); }
 
+    // Si dos nodos quedaron encimados (posiciones antiguas), se separan en el primer hueco libre
+    function separateOverlaps() {
+        const placed = [];
+        state.nodes.forEach((n) => {
+            let p = nodePos(n);
+            const clash = (q) => placed.some((o) => Math.abs(o.x - q.x) < 230 && Math.abs(o.y - q.y) < 110);
+            if (clash(p)) {
+                for (let i = 0; i < 200; i++) {
+                    const cand = { x: 60 + (i % 4) * 300, y: 60 + Math.floor(i / 4) * 180 };
+                    if (!clash(cand)) { p = state.positions[n.id] = cand; savePositions(); break; }
+                }
+            }
+            placed.push(p);
+        });
+    }
+
     function renderCanvas() {
+        separateOverlaps();
         $$('.kg-node', canvas).forEach((el) => el.remove());
         $('#kgEmpty').classList.toggle('hidden', state.nodes.length > 0);
 
@@ -114,7 +131,6 @@
             el.style.left = p.x + 'px';
             el.style.top = p.y + 'px';
             el.dataset.id = node.id;
-            const tables = (node.allowed_tables || []).length;
             el.innerHTML = `
                 <div class="px-3 py-2 border-b border-slate-200 bg-slate-50 flex items-center gap-2">
                     <i class="fa-solid fa-cube text-datamind-primary"></i>
@@ -123,7 +139,6 @@
                 </div>
                 <div class="px-3 py-2 text-[11px] text-slate-600 space-y-0.5">
                     <div><i class="fa-solid fa-lightbulb w-4 text-amber-500"></i> ${node.concept_count} concepto(s)</div>
-                    <div><i class="fa-solid fa-table w-4 text-slate-400"></i> ${tables ? tables + ' tabla(s) permitida(s)' : 'Sin límite de tablas'}</div>
                     ${node.description ? `<div class="text-slate-500 line-clamp-2">${esc(node.description)}</div>` : ''}
                 </div>`;
             enableDrag(el, node);
@@ -149,41 +164,61 @@
 
     function renderEdges() {
         $$('.kg-edge', svg).forEach((el) => el.remove());
+        const pairCount = new Map(), pairSeen = new Map();
+        const pairKey = (e) => [e.source_node_id, e.target_node_id].sort().join('|');
+        state.edges.forEach((e) => pairCount.set(pairKey(e), (pairCount.get(pairKey(e)) || 0) + 1));
+
         state.edges.forEach((edge) => {
             const a = nodeCenter(edge.source_node_id), b = nodeCenter(edge.target_node_id);
             if (!a || !b) return;
             const p1 = edgePoint(a, b), p2 = edgePoint(b, a);
+            const gap = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+            const k = pairKey(edge), idx = pairSeen.get(k) || 0; pairSeen.set(k, idx + 1);
+            // curva cuando hay varias relaciones entre el mismo par o los nodos casi se tocan
+            let d = `M${p1.x},${p1.y} L${p2.x},${p2.y}`, lx = (p1.x + p2.x) / 2, ly = (p1.y + p2.y) / 2 - 6;
+            const bend = (idx - (pairCount.get(k) - 1) / 2) * 40 + (gap < 40 ? -60 : 0);
+            if (bend !== 0 || gap < 40) {
+                const mx = (p1.x + p2.x) / 2, my = (p1.y + p2.y) / 2;
+                const dx = p2.x - p1.x, dy = p2.y - p1.y, len = Math.hypot(dx, dy) || 1;
+                const cx = mx - (dy / len) * (bend || -60), cy = my + (dx / len) * (bend || -60);
+                d = `M${p1.x},${p1.y} Q${cx},${cy} ${p2.x},${p2.y}`;
+                lx = (p1.x + 2 * cx + p2.x) / 4; ly = (p1.y + 2 * cy + p2.y) / 4 - 6;
+            }
             const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
             g.setAttribute('class', 'kg-edge');
             g.innerHTML = `
-                <line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="#64748b" stroke-width="2" marker-end="url(#kgArrow)"></line>
-                <text x="${(p1.x + p2.x) / 2}" y="${(p1.y + p2.y) / 2 - 6}" text-anchor="middle" font-size="11" fill="#475569"
+                <path d="${d}" fill="none" stroke="#64748b" stroke-width="2.5" marker-end="url(#kgArrow)"></path>
+                <text x="${lx}" y="${ly}" text-anchor="middle" font-size="11" fill="#475569"
                       style="paint-order:stroke;stroke:#f8fafc;stroke-width:4px">${esc(edge.relation)}</text>`;
             svg.appendChild(g);
         });
     }
 
     function enableDrag(el, node) {
-        let startX, startY, origX, origY, moved = false;
         el.addEventListener('mousedown', (ev) => {
             if (ev.button !== 0) return;
-            startX = ev.clientX; startY = ev.clientY;
-            origX = el.offsetLeft; origY = el.offsetTop; moved = false;
+            const startX = ev.clientX, startY = ev.clientY;
+            const start = state.positions[node.id] || { x: el.offsetLeft, y: el.offsetTop };
+            let cur = { x: start.x, y: start.y }, moved = false;
             el.classList.add('cursor-grabbing');
             const onMove = (e) => {
                 const dx = e.clientX - startX, dy = e.clientY - startY;
                 if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
-                el.style.left = Math.max(0, origX + dx) + 'px';
-                el.style.top = Math.max(0, origY + dy) + 'px';
+                cur = { x: Math.max(0, start.x + dx), y: Math.max(0, start.y + dy) };
+                el.style.left = cur.x + 'px';
+                el.style.top = cur.y + 'px';
                 renderEdges();
             };
             const onUp = () => {
                 document.removeEventListener('mousemove', onMove);
                 document.removeEventListener('mouseup', onUp);
                 el.classList.remove('cursor-grabbing');
-                state.positions[node.id] = { x: el.offsetLeft, y: el.offsetTop };
-                savePositions();
-                if (!moved) onNodeClick(node);
+                if (moved) {
+                    state.positions[node.id] = cur;
+                    savePositions();
+                } else {
+                    onNodeClick(node);
+                }
             };
             document.addEventListener('mousemove', onMove);
             document.addEventListener('mouseup', onUp);
@@ -280,7 +315,6 @@
         nodeForm.elements.description.value = node.description || '';
         nodeForm.elements.scope_description.value = node.scope_description || '';
         nodeForm.elements.connection_id.value = node.connection_id || '';
-        nodeForm.elements.allowed_tables.value = (node.allowed_tables || []).join(', ');
         $('#kgDeleteNode').classList.remove('hidden');
         $('#kgConceptsSection').classList.remove('hidden');
         renderNodeEdges(node);
@@ -420,17 +454,66 @@
             setTeachType(state.teachType || 'composite_query');
             addRow('kgCodes');
         }
+        await loadTableOptions(teachForm.elements.node_id.value);
         teachModal.classList.remove('hidden');
         if (!state.nodes.length && window.Swal) {
             Swal.fire({ icon: 'info', title: 'Primero crea un nodo', text: 'Toda enseñanza necesita un nodo y un concepto. Crea el contexto en la pestaña Nodos.' });
         }
     }
 
+    // ---- Tablas de cada regla: selector con búsqueda (Select2 con etiquetas) alimentado por el catálogo del esquema ----
+    const tableOptionsCache = new Map();
+
+    function tableSelects() { return $$('.kg-tables', teachForm); }
+    function getTables(select) { return Array.from(select.selectedOptions).map((o) => o.value.trim()).filter(Boolean); }
+    function setTables(select, list) {
+        list.forEach((t) => { if (![...select.options].some((o) => o.value === t)) select.add(new Option(t, t)); });
+        [...select.options].forEach((o) => { o.selected = list.includes(o.value); });
+        refreshPicker(select);
+    }
+
+    function activeConnectionId(nodeId) {
+        const node = state.nodes.find((n) => n.id === nodeId);
+        if (node?.connection_id) return node.connection_id;
+        return (connections.find((c) => c.is_active) || connections[0] || {}).id || null;
+    }
+
+    async function loadTableOptions(nodeId) {
+        const cid = activeConnectionId(nodeId);
+        let names = [];
+        if (cid) {
+            if (!tableOptionsCache.has(cid)) {
+                try {
+                    const { data } = await axios.get(`/connections/${cid}/schema/objects`, { params: { type: 'table', limit: 2000 } });
+                    tableOptionsCache.set(cid, data.map((o) => o.object_name));
+                } catch (e) { tableOptionsCache.set(cid, []); }   // base sin analizar: se pueden escribir a mano
+            }
+            names = tableOptionsCache.get(cid);
+        }
+        tableSelects().forEach((sel) => {
+            const chosen = getTables(sel);
+            sel.innerHTML = [...new Set([...names, ...chosen])].map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
+            setTables(sel, chosen);
+        });
+    }
+
+    if (window.ConceptPicker) {
+        ConceptPicker.ensureSelect2().then((ok) => {
+            if (!ok) return;
+            tableSelects().forEach((sel) => {
+                jQuery(sel).select2({
+                    width: '100%', multiple: true, tags: true, placeholder: sel.dataset.placeholder || 'Tablas…',
+                    language: { noResults: () => 'Escribe el nombre de la tabla y pulsa Enter', searching: () => 'Buscando…' },
+                });
+            });
+        });
+    }
+
     function fillPayload(type, p) {
         const f = teachForm.elements;
         if (type === 'composite_query') {
             f.question_examples.value = (p.question_examples || []).join('\n');
-            f.tables.value = (p.tables || []).join(', ');
+            setTables(f.tables, p.tables || []);
             (p.joins || []).forEach((j) => addRow('kgJoins', j));
             f.filters.value = p.filters || '';
             f.sql_template.value = p.sql_template || '';
@@ -442,12 +525,14 @@
             f.question.value = p.question || '';
             f.sql.value = p.sql || '';
             f.expected_columns.value = (p.expected_columns || []).join(', ');
+            setTables(f.sql_tables, p.tables || []);
         } else if (type === 'formula_kpi') {
             f.kpi_name.value = p.kpi_name || '';
             f.unit.value = p.unit || '';
             f.formula.value = p.formula || '';
             (p.variables || []).forEach((v) => addRow('kgVars', v));
             f.interpretation.value = p.interpretation || '';
+            setTables(f.kpi_tables, p.tables || []);
         }
     }
 
@@ -456,7 +541,7 @@
         if (type === 'composite_query') {
             return {
                 question_examples: lines(f.question_examples.value),
-                tables: csv(f.tables.value),
+                tables: getTables(f.tables),
                 joins: readRows('kgJoins'),
                 filters: f.filters.value.trim() || null,
                 sql_template: f.sql_template.value.trim() || null,
@@ -466,7 +551,7 @@
             return { table_name: f.table_name.value.trim(), column_name: f.column_name.value.trim(), values: readRows('kgCodes') };
         }
         if (type === 'sql_example') {
-            return { question: f.question.value.trim(), sql: f.sql.value.trim(), expected_columns: csv(f.expected_columns.value) };
+            return { question: f.question.value.trim(), sql: f.sql.value.trim(), expected_columns: csv(f.expected_columns.value), tables: getTables(f.sql_tables) };
         }
         return {
             kpi_name: f.kpi_name.value.trim(),
@@ -474,6 +559,7 @@
             variables: readRows('kgVars'),
             unit: f.unit.value.trim() || null,
             interpretation: f.interpretation.value.trim() || null,
+            tables: getTables(f.kpi_tables),
         };
     }
 
@@ -592,7 +678,7 @@
     $$('.kg-close-teach').forEach((b) => b.addEventListener('click', () => teachModal.classList.add('hidden')));
     $$('.kg-type').forEach((b) => b.addEventListener('click', () => setTeachType(b.dataset.type)));
     teachForm.addEventListener('submit', submitTeaching);
-    const onModalNodeChange = (e) => fillConceptSelect(teachForm.elements.concept_id, e.target.value, false);
+    const onModalNodeChange = (e) => { fillConceptSelect(teachForm.elements.concept_id, e.target.value, false); loadTableOptions(e.target.value); };
     teachForm.elements.node_id.addEventListener('change', onModalNodeChange);
 
     // Nodo y Concepto como selectores con búsqueda (Select2 local)
@@ -614,7 +700,7 @@
         ]);
         if (!v) return;
         try {
-            const { data } = await http.post('/nodes', { name: v.name, description: v.description || null, allowed_tables: [] });
+            const { data } = await http.post('/nodes', { name: v.name, description: v.description || null });
             toastOk('Nodo creado.');
             await loadGraph();
             fillNodeSelect(teachForm.elements.node_id, false);
@@ -655,7 +741,6 @@
             description: f.description.value.trim() || null,
             scope_description: f.scope_description.value.trim() || null,
             connection_id: f.connection_id.value || null,
-            allowed_tables: csv(f.allowed_tables.value),
         };
         try {
             if (f.id.value) {

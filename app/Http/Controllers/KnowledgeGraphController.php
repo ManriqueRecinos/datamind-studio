@@ -51,10 +51,7 @@ class KnowledgeGraphController extends Controller
             'description' => 'nullable|string',
             'scope_description' => 'nullable|string',
             'connection_id' => 'nullable|uuid',
-            'allowed_tables' => 'nullable|array',
-            'allowed_tables.*' => 'string|max:120',
         ]);
-        $data['allowed_tables'] = $data['allowed_tables'] ?? [];
         return $this->respond($this->client->call('POST', '/nodes', $data));
     }
 
@@ -65,8 +62,6 @@ class KnowledgeGraphController extends Controller
             'description' => 'nullable|string',
             'scope_description' => 'nullable|string',
             'connection_id' => 'nullable|uuid',
-            'allowed_tables' => 'nullable|array',
-            'allowed_tables.*' => 'string|max:120',
             'is_active' => 'sometimes|boolean',
         ]);
         return $this->respond($this->client->call('PATCH', "/nodes/{$node}", $data));

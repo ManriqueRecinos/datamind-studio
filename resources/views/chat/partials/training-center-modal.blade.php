@@ -208,7 +208,7 @@
 </x-modal>
 
 
-<script src="{{ asset('js/concept_picker.js') }}"></script>
+<script src="{{ asset('js/concept_picker.js') }}?v={{ filemtime(public_path('js/concept_picker.js')) }}"></script>
 <script>
     // Selectores buscables de Nodo y Concepto (spec 019) del formulario de enseñanza
     document.addEventListener('DOMContentLoaded', () => {

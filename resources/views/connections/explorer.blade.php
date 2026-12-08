@@ -360,7 +360,7 @@
         <script src="{{ asset('js/table_picker.js') }}"></script>
         <script src="{{ asset('js/relation_selectors.js') }}"></script>
         <script src="{{ asset('js/training_manager.js') }}"></script>
-        <script src="{{ asset('js/schema_graph.js') }}"></script>
+        <script src="{{ asset('js/schema_graph.js') }}?v={{ filemtime(public_path('js/schema_graph.js')) }}"></script>
     </x-slot:scripts>
 
     @include('settings.partials.settings-spa-nav')
