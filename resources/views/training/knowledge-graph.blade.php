@@ -83,6 +83,7 @@
                             <option value="code_state">Códigos y Estados</option>
                             <option value="sql_example">SQL Ejemplo</option>
                             <option value="formula_kpi">Fórmula / KPI</option>
+                            <option value="file_rule">Regla (archivo, solo lectura)</option>
                         </select>
                     </label>
                     <label class="text-[10px] font-bold text-slate-500 uppercase">Estado

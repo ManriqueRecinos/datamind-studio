@@ -176,7 +176,9 @@
                             <textarea id="newRuleText" rows="3" class="w-full px-3 py-2 border border-slate-200 text-xs bg-white" placeholder="Escríbela como se la explicarías a un compañero nuevo. Ej.: Un rollo liberado es el que tiene estado 'L' en la tabla rollo y una fecha de liberación."></textarea>
                             <div>
                                 <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Tablas relacionadas <span class="normal-case font-normal">(opcional; ayudan a la IA a elegir dónde buscar)</span></label>
-                                <select id="newRuleTables" multiple class="w-full" data-placeholder="Elige o escribe las tablas…"></select>
+                                <select id="newRuleTables" multiple class="w-full" data-placeholder="Elige tablas vectorizadas…"></select>
+                                <p data-tables-hint class="mt-1 text-[10px] text-amber-700"></p>
+                                <div data-related></div>
                             </div>
                             <div class="flex justify-end"><button type="button" id="newRuleSave" class="px-3 py-1.5 text-xs font-bold bg-datamind-primary text-white">Guardar regla</button></div>
                         </div>
@@ -213,8 +215,11 @@
             const conns = (await axios.get('/connections/list', { headers: { Accept: 'application/json' } })).data.connections || [];
             const conn = conns.find((c) => c.is_active) || conns[0];
             if (conn) {
+                state.connId = conn.id;
                 const { data } = await axios.get(`/connections/${conn.id}/schema/objects`, { params: { type: 'table', limit: 2000 } });
-                state.tableOptions = data.map((o) => o.object_name);
+                // solo tablas vectorizadas: son las que la IA realmente conoce
+                state.tableOptions = data.filter((o) => o.vectorized).map((o) => o.object_name);
+                state.tablesTotal = data.length;
             }
         } catch (e) { /* base sin analizar: se escriben a mano */ }
         return state.tableOptions;
@@ -226,10 +231,39 @@
         select.innerHTML = [...new Set([...names, ...selected])].map((t) => `<option value="${esc(t)}" ${selected.includes(t) ? 'selected' : ''}>${esc(t)}</option>`).join('');
         if (window.ConceptPicker && await ConceptPicker.ensureSelect2()) {
             jQuery(select).select2({
-                width: '100%', multiple: true, tags: true, placeholder: select.dataset.placeholder || 'Tablas…',
-                language: { noResults: () => 'Escribe el nombre de la tabla y pulsa Enter', searching: () => 'Buscando…' },
+                width: '100%', multiple: true, placeholder: select.dataset.placeholder || 'Tablas…',
+                language: { noResults: () => 'No hay tablas vectorizadas con ese nombre', searching: () => 'Buscando…' },
             });
+            jQuery(select).on('change', () => refreshRelated(select));
         }
+        const hint = select.parentElement.querySelector('[data-tables-hint]');
+        if (hint && !names.length) {
+            hint.textContent = state.tablesTotal
+                ? 'Ninguna tabla está vectorizada todavía: vectoriza el esquema en «Esquemas y Tablas» para poder elegirlas.'
+                : 'No hay esquema analizado: analiza una base en «Esquemas y Tablas».';
+        }
+    }
+
+    // Relaciones de las tablas elegidas: se ofrecen como sugerencia (el usuario decide si las agrega)
+    async function refreshRelated(select) {
+        const box = select.parentElement.querySelector('[data-related]');
+        if (!box) return;
+        const picked = pickedTables(select);
+        if (!picked.length || !state.connId) { box.innerHTML = ''; return; }
+        try {
+            const { data } = await axios.get(`/connections/${state.connId}/schema/graph`, { params: { objects: picked.join(','), depth: 1, min_confidence: 0.6, limit: 60 } });
+            const have = new Set(picked.map((t) => t.toLowerCase()));
+            const vec = new Set((state.tableOptions || []).map((t) => t.toLowerCase()));
+            const related = [...new Set((data.nodes || []).filter((n) => n.type === 'table').map((n) => n.name))]
+                .filter((n) => !have.has(n.toLowerCase()) && vec.has(n.toLowerCase()));
+            box.innerHTML = related.length ? `
+                <div class="mt-1.5 text-[10px] text-slate-500">Relacionadas con las elegidas (clic para agregar solo las que apliquen a este concepto):
+                    <button type="button" data-add-all class="ml-1 font-bold text-datamind-primary underline">agregar todas</button></div>
+                <div class="flex flex-wrap gap-1 mt-1">${related.map((n) => `<button type="button" data-add="${esc(n)}" class="px-1.5 py-0.5 text-[10px] bg-white border border-dashed border-slate-300 text-slate-600 hover:border-datamind-primary hover:text-datamind-primary"><i class="fa-solid fa-plus"></i> ${esc(n)}</button>`).join('')}</div>` : '';
+            const add = (names) => { const $s = jQuery(select); $s.val([...new Set([...(pickedTables(select)), ...names])]).trigger('change'); };
+            box.querySelectorAll('[data-add]').forEach((b) => b.addEventListener('click', () => add([b.dataset.add])));
+            box.querySelector('[data-add-all]')?.addEventListener('click', () => add(related));
+        } catch (e) { box.innerHTML = ''; }
     }
     const pickedTables = (select) => Array.from(select.selectedOptions).map((o) => o.value.trim()).filter(Boolean);
 

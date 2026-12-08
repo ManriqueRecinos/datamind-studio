@@ -25,6 +25,7 @@
         code_state: 'Códigos y Estados',
         sql_example: 'SQL Ejemplo',
         formula_kpi: 'Fórmula / KPI',
+        file_rule: 'Regla (archivo)',
     };
     const STATUS_LABELS = { active: 'Activa', draft: 'Borrador', archived: 'Archivada' };
     const POS_KEY = 'kg_node_positions_v1';
@@ -596,11 +597,12 @@
                     <td class="p-2">${nodeName(t.node_id)}</td>
                     <td class="p-2"><span class="px-1.5 py-0.5 text-[10px] font-bold border ${t.status === 'active' ? 'border-emerald-300 text-emerald-700 bg-emerald-50' : t.status === 'draft' ? 'border-slate-300 text-slate-600' : 'border-rose-200 text-rose-600 bg-rose-50'}">${STATUS_LABELS[t.status] || t.status}</span></td>
                     <td class="p-2 text-right whitespace-nowrap">
+                        ${t.teaching_type === 'file_rule' ? `<span class="text-[10px] text-slate-500" title="${esc((t.payload && t.payload.text) || '')}"><i class="fa-solid fa-file-lines"></i> ${esc(((t.payload && t.payload.tables) || []).join(', ') || 'knowledge/')}</span>` : `
                         <button type="button" class="kg-t-edit px-1.5 text-slate-500 hover:text-slate-800" title="Editar"><i class="fa-solid fa-pen"></i></button>
                         ${t.status === 'active'
                             ? '<button type="button" class="kg-t-status px-1.5 text-amber-600" data-status="archived" title="Archivar"><i class="fa-solid fa-box-archive"></i></button>'
                             : '<button type="button" class="kg-t-status px-1.5 text-emerald-600" data-status="active" title="Activar y vectorizar"><i class="fa-solid fa-bolt"></i></button>'}
-                        <button type="button" class="kg-t-del px-1.5 text-rose-500" title="Eliminar"><i class="fa-solid fa-trash"></i></button>
+                        <button type="button" class="kg-t-del px-1.5 text-rose-500" title="Eliminar"><i class="fa-solid fa-trash"></i></button>`}
                     </td>
                 </tr>`).join('') : '<tr><td colspan="5" class="p-3 text-slate-400">No hay enseñanzas con estos filtros.</td></tr>';
             body._items = data;
