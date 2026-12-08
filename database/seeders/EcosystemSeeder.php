@@ -112,11 +112,11 @@ class EcosystemSeeder extends Seeder
         );
         EcosystemInterface::updateOrCreate(
             ['module_id' => $mDbConnect->id, 'name' => 'Nueva Conexión DB'],
-            ['icon' => 'fa-plus', 'route_or_action' => '#connectionForm', 'action_type' => 'anchor', 'badge_label' => 'Test SQL', 'order_num' => 1]
+            ['icon' => 'fa-plus', 'route_or_action' => 'connections.index', 'action_type' => 'route', 'badge_label' => 'Test SQL', 'order_num' => 1]
         );
         EcosystemInterface::updateOrCreate(
             ['module_id' => $mDbConnect->id, 'name' => 'Bases Guardadas'],
-            ['icon' => 'fa-server', 'route_or_action' => '#connectionsContainer', 'action_type' => 'anchor', 'badge_label' => null, 'order_num' => 2]
+            ['icon' => 'fa-server', 'route_or_action' => 'connections.index', 'action_type' => 'route', 'badge_label' => null, 'order_num' => 2]
         );
 
         $mTableExplorer = EcosystemModule::updateOrCreate(
@@ -125,7 +125,7 @@ class EcosystemSeeder extends Seeder
         );
         EcosystemInterface::updateOrCreate(
             ['module_id' => $mTableExplorer->id, 'name' => 'Esquemas y Tablas'],
-            ['icon' => 'fa-table', 'route_or_action' => '#tableExplorerPanel', 'action_type' => 'anchor', 'badge_label' => '768-dim', 'order_num' => 1]
+            ['icon' => 'fa-table', 'route_or_action' => 'connections.explorer', 'action_type' => 'route', 'badge_label' => '768-dim', 'order_num' => 1]
         );
 
         // Centro de Aprendizaje & Memoria de la IA: contexto de negocio (spec 019)
