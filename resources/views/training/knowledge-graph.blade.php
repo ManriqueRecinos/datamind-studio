@@ -49,7 +49,7 @@
                 </button>
             </div>
             <div id="kgConnectHint" class="hidden px-4 py-1.5 text-xs bg-amber-50 text-amber-800 border-b border-amber-200">
-                <i class="fa-solid fa-circle-info"></i> Modo conexión: haz clic en el nodo de origen y luego en el de destino. <button type="button" id="kgCancelConnect" class="underline font-bold ml-2">Cancelar</button>
+                <i class="fa-solid fa-circle-info"></i> Modo conexión: haz clic en el nodo de origen y luego en el de destino. Para desconectar, haz clic sobre la línea. <button type="button" id="kgCancelConnect" class="underline font-bold ml-2">Cancelar</button>
             </div>
 
             <!-- Lienzo -->

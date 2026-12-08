@@ -54,9 +54,9 @@
         if (window.Swal) Swal.fire({ icon: 'error', title: 'No se pudo completar', text: errMsg(err) });
         else alert(errMsg(err));
     }
-    async function confirmDanger(text) {
+    async function confirmDanger(text, confirmText = 'Sí, eliminar') {
         if (!window.Swal) return confirm(text);
-        const r = await Swal.fire({ icon: 'warning', title: '¿Estás seguro?', text, showCancelButton: true, confirmButtonText: 'Sí, eliminar', cancelButtonText: 'Cancelar', confirmButtonColor: '#e11d48' });
+        const r = await Swal.fire({ icon: 'warning', title: '¿Estás seguro?', text, showCancelButton: true, confirmButtonText: confirmText, cancelButtonText: 'Cancelar', confirmButtonColor: '#e11d48' });
         return r.isConfirmed;
     }
     async function prompt2(title, fields) {
@@ -190,8 +190,34 @@
                 <path d="${d}" fill="none" stroke="#64748b" stroke-width="2.5" marker-end="url(#kgArrow)"></path>
                 <text x="${lx}" y="${ly}" text-anchor="middle" font-size="11" fill="#475569"
                       style="paint-order:stroke;stroke:#f8fafc;stroke-width:4px">${esc(edge.relation)}</text>`;
+            // zona de clic ancha e invisible: clic sobre la línea = desconectar
+            const hit = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            hit.setAttribute('d', d);
+            hit.setAttribute('fill', 'none');
+            hit.setAttribute('stroke', 'transparent');
+            hit.setAttribute('stroke-width', 16);
+            hit.style.pointerEvents = 'stroke';
+            hit.style.cursor = 'pointer';
+            const tip = document.createElementNS('http://www.w3.org/2000/svg', 'title');
+            tip.textContent = 'Clic para desconectar';
+            hit.appendChild(tip);
+            hit.addEventListener('mouseenter', () => g.querySelector('path').setAttribute('stroke', '#e11d48'));
+            hit.addEventListener('mouseleave', () => g.querySelector('path').setAttribute('stroke', '#64748b'));
+            hit.addEventListener('click', (ev) => { ev.stopPropagation(); disconnectEdge(edge); });
+            g.appendChild(hit);
             svg.appendChild(g);
         });
+    }
+
+    async function disconnectEdge(edge) {
+        const name = (id) => state.nodes.find((n) => n.id === id)?.name || '?';
+        const ok = await confirmDanger(`Se desconectarán «${name(edge.source_node_id)}» → «${name(edge.target_node_id)}» (${edge.relation}). Los nodos y sus conceptos no se borran.`, 'Sí, desconectar');
+        if (!ok) return;
+        try {
+            await http.delete(`/edges/${edge.id}`);
+            toastOk('Nodos desconectados.');
+            await loadGraph();
+        } catch (err) { showError(err); }
     }
 
     function enableDrag(el, node) {
