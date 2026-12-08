@@ -47,6 +47,13 @@
                     <i class="fa-solid fa-wand-magic-sparkles"></i> Enseñar nueva regla
                 </button>
             </div>
+            <div id="kgAreaBar" class="hidden items-center gap-2 px-4 py-2 text-xs bg-purple-50 text-purple-900 border-b border-purple-200">
+                <button type="button" id="kgAreaBack" class="font-bold hover:underline"><i class="fa-solid fa-arrow-left"></i> Todos los nodos</button>
+                <span class="text-purple-400">/</span>
+                <span id="kgAreaName" class="font-bold"></span>
+                <span id="kgAreaCount" class="text-purple-600"></span>
+                <button type="button" id="kgAreaEdit" class="ml-auto px-2 py-0.5 border border-purple-300 bg-white hover:bg-purple-100"><i class="fa-solid fa-pen"></i> Editar super nodo</button>
+            </div>
             <div id="kgConnectHint" class="hidden px-4 py-1.5 text-xs bg-amber-50 text-amber-800 border-b border-amber-200">
                 <i class="fa-solid fa-circle-info"></i> Modo conexión: haz clic en el nodo de origen y luego en el de destino. Para desconectar, haz clic sobre la línea. <button type="button" id="kgCancelConnect" class="underline font-bold ml-2">Cancelar</button>
             </div>

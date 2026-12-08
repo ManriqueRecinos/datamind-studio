@@ -38,6 +38,7 @@
         connectMode: false,
         positions: JSON.parse(localStorage.getItem(POS_KEY) || '{}'),
         teachType: 'composite_query',
+        areaId: sessionStorage.getItem('kg_area_id') || null,   // super nodo abierto (null = nivel superior)
     };
 
     // ---------------- utilidades ----------------
@@ -86,10 +87,38 @@
     const canvas = $('#kgCanvas');
     const svg = $('#kgEdges');
 
+    // Nivel superior: super nodos y nodos sueltos. Dentro de un super nodo: solo sus hijos.
+    function visibleNodes() {
+        if (state.areaId && state.nodes.some((n) => n.id === state.areaId)) return state.nodes.filter((n) => n.parent_id === state.areaId);
+        state.areaId = null;
+        return state.nodes.filter((n) => !n.parent_id);
+    }
+
+    function updateAreaBar() {
+        const bar = $('#kgAreaBar');
+        const area = state.areaId ? state.nodes.find((n) => n.id === state.areaId) : null;
+        bar.classList.toggle('hidden', !area);
+        bar.classList.toggle('flex', !!area);
+        if (area) {
+            $('#kgAreaName').textContent = area.name;
+            $('#kgAreaCount').textContent = `· ${visibleNodes().length} nodo(s)`;
+        }
+    }
+
+    function enterArea(id) {
+        state.areaId = id;
+        if (id) sessionStorage.setItem('kg_area_id', id); else sessionStorage.removeItem('kg_area_id');
+        closeNodePanel();
+        state.selectedNodeId = null;
+        renderCanvas();
+        const pane = $('#kgCanvasPane');
+        if (pane) { pane.scrollTop = 0; pane.scrollLeft = 0; }
+    }
+
     function nodePos(node) {
         if (!state.positions[node.id]) {
             // primer hueco libre de la cuadrícula que no choque con nodos ya ubicados
-            const taken = state.nodes.filter((n) => n.id !== node.id && state.positions[n.id]).map((n) => state.positions[n.id]);
+            const taken = visibleNodes().filter((n) => n.id !== node.id && state.positions[n.id]).map((n) => state.positions[n.id]);
             for (let i = 0; i < 200; i++) {
                 const cand = { x: 60 + (i % 4) * 300, y: 60 + Math.floor(i / 4) * 180 };
                 if (!taken.some((p) => Math.abs(p.x - cand.x) < 260 && Math.abs(p.y - cand.y) < 150)) {
@@ -106,7 +135,7 @@
     // Si dos nodos quedaron encimados (posiciones antiguas), se separan en el primer hueco libre
     function separateOverlaps() {
         const placed = [];
-        state.nodes.forEach((n) => {
+        visibleNodes().forEach((n) => {
             let p = nodePos(n);
             const clash = (q) => placed.some((o) => Math.abs(o.x - q.x) < 230 && Math.abs(o.y - q.y) < 110);
             if (clash(p)) {
@@ -122,9 +151,11 @@
     function renderCanvas() {
         separateOverlaps();
         $$('.kg-node', canvas).forEach((el) => el.remove());
-        $('#kgEmpty').classList.toggle('hidden', state.nodes.length > 0);
+        updateAreaBar();
+        const shown = visibleNodes();
+        $('#kgEmpty').classList.toggle('hidden', shown.length > 0);
 
-        state.nodes.forEach((node) => {
+        shown.forEach((node) => {
             const p = nodePos(node);
             const el = document.createElement('div');
             el.className = 'kg-node absolute w-60 bg-white border-2 shadow-sm cursor-grab select-none ' +
@@ -135,7 +166,7 @@
             el.dataset.id = node.id;
             el.innerHTML = `
                 <div class="px-3 py-2 border-b border-slate-200 bg-slate-50 flex items-center gap-2">
-                    <i class="fa-solid fa-cube text-datamind-primary"></i>
+                    <i class="fa-solid ${node.node_type === 'area' ? 'fa-layer-group text-purple-600' : 'fa-cube text-datamind-primary'}"></i>
                     <span class="text-xs font-bold text-slate-800 truncate">${esc(node.name)}</span>
                     ${node.is_active ? '' : '<span class="ml-auto text-[9px] font-bold text-slate-400">INACTIVO</span>'}
                 </div>
@@ -146,6 +177,7 @@
                     ${node.parent_id ? `<div class="text-slate-400"><i class="fa-solid fa-sitemap w-4"></i> ${esc((state.nodes.find((p) => p.id === node.parent_id) || {}).name || '')}</div>` : ''}
                     ${node.description ? `<div class="text-slate-500 line-clamp-2">${esc(node.description)}</div>` : ''}
                 </div>`;
+            if (node.node_type === 'area') el.classList.add('border-purple-400');
             enableDrag(el, node);
             canvas.appendChild(el);
         });
@@ -275,6 +307,7 @@
             } catch (err) { showError(err); }
             return;
         }
+        if (node.node_type === 'area') { enterArea(node.id); return; }   // clic en un super nodo = abrir sus nodos
         openNodePanel(node.id);
     }
 
@@ -839,6 +872,8 @@
     }));
 
     $('#kgBtnNewNode').addEventListener('click', openNewNodePanel);
+    $('#kgAreaBack').addEventListener('click', () => enterArea(null));
+    $('#kgAreaEdit').addEventListener('click', () => { if (state.areaId) openNodePanel(state.areaId); });
     $('#kgBtnConnect').addEventListener('click', () => {
         if (state.nodes.length < 2) { showError({ message: 'Necesitas al menos dos nodos para conectarlos.' }); return; }
         setConnectMode(!state.connectMode);
@@ -870,7 +905,7 @@
         ]);
         if (!v) return;
         try {
-            const { data } = await http.post('/nodes', { name: v.name, description: v.description || null });
+            const { data } = await http.post('/nodes', { name: v.name, description: v.description || null, parent_id: state.areaId || undefined });
             toastOk('Nodo creado.');
             await loadGraph();
             fillNodeSelect(teachForm.elements.node_id, false);
@@ -898,6 +933,7 @@
             scope_description: f.scope_description.value.trim() || null,
             connection_id: f.connection_id.value || null,
         };
+        if (!f.id.value && state.areaId) payload.parent_id = state.areaId;
         try {
             if (f.id.value) {
                 await http.patch(`/nodes/${f.id.value}`, payload);

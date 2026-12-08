@@ -51,6 +51,7 @@ class KnowledgeGraphController extends Controller
             'description' => 'nullable|string',
             'scope_description' => 'nullable|string',
             'connection_id' => 'nullable|uuid',
+            'parent_id' => 'nullable|uuid',
         ]);
         return $this->respond($this->client->call('POST', '/nodes', $data));
     }
