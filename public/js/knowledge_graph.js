@@ -141,6 +141,9 @@
                 </div>
                 <div class="px-3 py-2 text-[11px] text-slate-600 space-y-0.5">
                     <div><i class="fa-solid fa-book-open w-4 text-amber-500"></i> ${node.rule_count} regla(s)</div>
+                    ${node.node_type === 'area' ? `<div class="text-purple-700 font-bold"><i class="fa-solid fa-layer-group w-4"></i> Super nodo · ${node.child_count} nodo(s)</div>` : ''}
+                    ${node.view_name ? `<div class="text-slate-500"><i class="fa-solid fa-window-maximize w-4"></i> Vista: ${esc(node.view_name)}</div>` : ''}
+                    ${node.parent_id ? `<div class="text-slate-400"><i class="fa-solid fa-sitemap w-4"></i> ${esc((state.nodes.find((p) => p.id === node.parent_id) || {}).name || '')}</div>` : ''}
                     ${node.description ? `<div class="text-slate-500 line-clamp-2">${esc(node.description)}</div>` : ''}
                 </div>`;
             enableDrag(el, node);
