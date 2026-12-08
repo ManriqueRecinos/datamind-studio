@@ -127,5 +127,15 @@ class EcosystemSeeder extends Seeder
             ['module_id' => $mTableExplorer->id, 'name' => 'Esquemas y Tablas'],
             ['icon' => 'fa-table', 'route_or_action' => '#tableExplorerPanel', 'action_type' => 'anchor', 'badge_label' => '768-dim', 'order_num' => 1]
         );
+
+        // Centro de Aprendizaje & Memoria de la IA: contexto de negocio (spec 019)
+        $mKnowledge = EcosystemModule::updateOrCreate(
+            ['ecosystem_id' => $vectorization->id, 'key' => 'knowledge_graph_ops'],
+            ['name' => 'Centro de Aprendizaje & Memoria de la IA', 'icon' => 'fa-diagram-project', 'order_num' => 3, 'is_active' => true]
+        );
+        EcosystemInterface::updateOrCreate(
+            ['module_id' => $mKnowledge->id, 'name' => 'Nodos, Conceptos y Léxico'],
+            ['icon' => 'fa-diagram-project', 'route_or_action' => 'training.knowledge_graph.index', 'action_type' => 'route', 'badge_label' => 'Contexto', 'order_num' => 1]
+        );
     }
 }

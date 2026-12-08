@@ -8,6 +8,7 @@ use App\Http\Controllers\RolePermissionController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\TrainingController;
 use App\Http\Controllers\NeuralLabController;
+use App\Http\Controllers\KnowledgeGraphController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
@@ -100,6 +101,31 @@ Route::middleware(['auth'])->group(function () {
     });
 
     // ECOSISTEMA 3: Configuración & Apariencia
+    // CENTRO DE APRENDIZAJE: Grafo de conocimiento de negocio (spec 019)
+    Route::middleware(['permission:chat.train'])->prefix('training/knowledge-graph')->name('training.knowledge_graph.')
+        ->controller(KnowledgeGraphController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/graph', 'graph')->name('graph');
+            Route::post('/nodes', 'storeNode')->name('nodes.store');
+            Route::patch('/nodes/{node}', 'updateNode')->name('nodes.update');
+            Route::delete('/nodes/{node}', 'destroyNode')->name('nodes.destroy');
+            Route::post('/nodes/{node}/edges', 'storeEdge')->name('edges.store');
+            Route::delete('/edges/{edge}', 'destroyEdge')->name('edges.destroy');
+            Route::get('/nodes/{node}/concepts', 'concepts')->name('concepts.index');
+            Route::post('/nodes/{node}/concepts', 'storeConcept')->name('concepts.store');
+            Route::patch('/concepts/{concept}', 'updateConcept')->name('concepts.update');
+            Route::delete('/concepts/{concept}', 'destroyConcept')->name('concepts.destroy');
+            Route::get('/concepts/{concept}/lexicon', 'lexicon')->name('lexicon.index');
+            Route::post('/concepts/{concept}/lexicon', 'storeLexicon')->name('lexicon.store');
+            Route::patch('/lexicon/{term}', 'updateLexicon')->name('lexicon.update');
+            Route::delete('/lexicon/{term}', 'destroyLexicon')->name('lexicon.destroy');
+            Route::get('/teachings', 'teachings')->name('teachings.index');
+            Route::post('/teachings', 'storeTeaching')->name('teachings.store');
+            Route::patch('/teachings/{type}/{id}', 'updateTeaching')->name('teachings.update');
+            Route::post('/teachings/{type}/{id}/status', 'changeTeachingStatus')->name('teachings.status');
+            Route::delete('/teachings/{type}/{id}', 'destroyTeaching')->name('teachings.destroy');
+        });
+
     Route::prefix('settings')->name('settings.')->group(function () {
         // Vista Unificada de Apariencia & Paletas
         Route::get('/', [SettingsController::class, 'index'])->name('index');
@@ -202,39 +228,11 @@ Route::post('/suma-sync-user', function (\Illuminate\Http\Request $request) {
 
 
 Route::middleware(['auth'])->group(function () {
-    Route::get('/training/concepts', function () {
-        $baseUrl = rtrim(config('services.fastapi.url', 'http://127.0.0.1:8000'), '/');
-        $token = config('services.fastapi.token', 'datamind_api_secret_token_2026');
-        $res = \Illuminate\Support\Facades\Http::withToken($token)->get("{$baseUrl}/knowledge/concepts");
-        return response()->json($res->json(), $res->status());
-    });
-
-    Route::post('/training/concepts', function (\Illuminate\Http\Request $request) {
-        $baseUrl = rtrim(config('services.fastapi.url', 'http://127.0.0.1:8000'), '/');
-        $token = config('services.fastapi.token', 'datamind_api_secret_token_2026');
-        $res = \Illuminate\Support\Facades\Http::withToken($token)->post("{$baseUrl}/knowledge/concepts", [
-            'short_name' => $request->input('short_name'),
-            'long_name' => $request->input('long_name'),
-            'description' => $request->input('description'),
-        ]);
-        return response()->json($res->json(), $res->status());
-    });
-});
-
-
-Route::middleware(['auth'])->group(function () {
-    Route::get('/settings/concepts', function () {
-        return view('settings.concepts');
-    })->name('settings.concepts');
-
-    Route::put('/training/concepts/{conceptId}', function (\Illuminate\Http\Request $request, string $conceptId) {
-        $baseUrl = rtrim(config('services.fastapi.url', 'http://127.0.0.1:8000/api/v1'), '/');
-        $token = config('services.fastapi.token', 'datamind_api_secret_token_2026');
-        $res = \Illuminate\Support\Facades\Http::withToken($token)->put("{$baseUrl}/knowledge/concepts/{$conceptId}", [
-            'short_name' => $request->input('short_name'),
-            'long_name' => $request->input('long_name'),
-            'description' => $request->input('description'),
-        ]);
-        return response()->json($res->json(), $res->status());
-    });
+// Compatibilidad (spec 019): los conceptos ahora viven en nodos del grafo de conocimiento.
+// GET devuelve los conceptos nuevos en el formato antiguo para los selectores existentes;
+// la creación/edición se hace en el Centro de Aprendizaje (training/knowledge-graph).
+    Route::get('/training/concepts', [KnowledgeGraphController::class, 'legacyConcepts']);
+    Route::post('/training/concepts', [KnowledgeGraphController::class, 'legacyConceptWrite']);
+    Route::put('/training/concepts/{conceptId}', [KnowledgeGraphController::class, 'legacyConceptWrite']);
+    Route::get('/settings/concepts', fn () => redirect()->route('training.knowledge_graph.index'))->name('settings.concepts');
 });

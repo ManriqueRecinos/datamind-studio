@@ -1,0 +1,740 @@
+/**
+ * Centro de Aprendizaje: grafo de conocimiento de negocio (spec 019).
+ * Lienzo de nodos (sin dependencias externas), panel de conceptos/léxico y modal único de enseñanza.
+ */
+(function () {
+    'use strict';
+
+    const app = document.getElementById('kgApp');
+    if (!app) return;
+
+    const BASE = app.dataset.baseUrl;
+    let connections = [];
+    try { connections = JSON.parse(app.dataset.connections || '[]') || []; } catch (e) { connections = []; }
+
+    const http = axios.create({
+        baseURL: BASE,
+        headers: {
+            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '',
+            'Accept': 'application/json',
+        },
+    });
+
+    const TYPE_LABELS = {
+        composite_query: 'Consulta Compuesta',
+        code_state: 'Códigos y Estados',
+        sql_example: 'SQL Ejemplo',
+        formula_kpi: 'Fórmula / KPI',
+    };
+    const STATUS_LABELS = { active: 'Activa', draft: 'Borrador', archived: 'Archivada' };
+    const POS_KEY = 'kg_node_positions_v1';
+
+    const state = {
+        nodes: [],
+        edges: [],
+        selectedNodeId: null,
+        connectFrom: null,
+        connectMode: false,
+        positions: JSON.parse(localStorage.getItem(POS_KEY) || '{}'),
+        teachType: 'composite_query',
+    };
+
+    // ---------------- utilidades ----------------
+    const $ = (sel, root = document) => root.querySelector(sel);
+    const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const csv = (s) => String(s || '').split(',').map((x) => x.trim()).filter(Boolean);
+    const lines = (s) => String(s || '').split('\n').map((x) => x.trim()).filter(Boolean);
+
+    function errMsg(err) {
+        return err?.response?.data?.message || err?.response?.data?.detail || err?.message || 'Error inesperado.';
+    }
+    function toastOk(msg) { (window.toastr ? toastr.success(msg) : console.log(msg)); }
+    function showError(err) {
+        if (window.Swal) Swal.fire({ icon: 'error', title: 'No se pudo completar', text: errMsg(err) });
+        else alert(errMsg(err));
+    }
+    async function confirmDanger(text) {
+        if (!window.Swal) return confirm(text);
+        const r = await Swal.fire({ icon: 'warning', title: '¿Estás seguro?', text, showCancelButton: true, confirmButtonText: 'Sí, eliminar', cancelButtonText: 'Cancelar', confirmButtonColor: '#e11d48' });
+        return r.isConfirmed;
+    }
+    async function prompt2(title, fields) {
+        const html = fields.map((f) => `
+            <label style="display:block;text-align:left;font-size:11px;font-weight:700;margin-top:8px">${esc(f.label)}
+              ${f.textarea
+                ? `<textarea id="sw_${f.name}" class="swal2-textarea" style="margin:4px 0 0;width:100%">${esc(f.value || '')}</textarea>`
+                : `<input id="sw_${f.name}" class="swal2-input" style="margin:4px 0 0;width:100%" value="${esc(f.value || '')}" placeholder="${esc(f.placeholder || '')}">`}
+            </label>`).join('');
+        const r = await Swal.fire({
+            title, html, showCancelButton: true, confirmButtonText: 'Guardar', cancelButtonText: 'Cancelar', focusConfirm: false,
+            preConfirm: () => {
+                const out = {};
+                for (const f of fields) {
+                    out[f.name] = document.getElementById('sw_' + f.name).value.trim();
+                    if (f.required && !out[f.name]) { Swal.showValidationMessage(`«${f.label}» es obligatorio`); return false; }
+                }
+                return out;
+            },
+        });
+        return r.isConfirmed ? r.value : null;
+    }
+
+    // ---------------- lienzo ----------------
+    const canvas = $('#kgCanvas');
+    const svg = $('#kgEdges');
+
+    function nodePos(node) {
+        if (!state.positions[node.id]) {
+            // primer hueco libre de la cuadrícula que no choque con nodos ya ubicados
+            const taken = state.nodes.filter((n) => n.id !== node.id && state.positions[n.id]).map((n) => state.positions[n.id]);
+            for (let i = 0; i < 200; i++) {
+                const cand = { x: 60 + (i % 4) * 300, y: 60 + Math.floor(i / 4) * 180 };
+                if (!taken.some((p) => Math.abs(p.x - cand.x) < 260 && Math.abs(p.y - cand.y) < 150)) {
+                    state.positions[node.id] = cand;
+                    break;
+                }
+            }
+            savePositions();
+        }
+        return state.positions[node.id];
+    }
+    function savePositions() { localStorage.setItem(POS_KEY, JSON.stringify(state.positions)); }
+
+    function renderCanvas() {
+        $$('.kg-node', canvas).forEach((el) => el.remove());
+        $('#kgEmpty').classList.toggle('hidden', state.nodes.length > 0);
+
+        state.nodes.forEach((node) => {
+            const p = nodePos(node);
+            const el = document.createElement('div');
+            el.className = 'kg-node absolute w-60 bg-white border-2 shadow-sm cursor-grab select-none ' +
+                (node.id === state.selectedNodeId ? 'border-datamind-primary' : 'border-slate-300') +
+                (node.id === state.connectFrom ? ' ring-4 ring-amber-300' : '');
+            el.style.left = p.x + 'px';
+            el.style.top = p.y + 'px';
+            el.dataset.id = node.id;
+            const tables = (node.allowed_tables || []).length;
+            el.innerHTML = `
+                <div class="px-3 py-2 border-b border-slate-200 bg-slate-50 flex items-center gap-2">
+                    <i class="fa-solid fa-cube text-datamind-primary"></i>
+                    <span class="text-xs font-bold text-slate-800 truncate">${esc(node.name)}</span>
+                    ${node.is_active ? '' : '<span class="ml-auto text-[9px] font-bold text-slate-400">INACTIVO</span>'}
+                </div>
+                <div class="px-3 py-2 text-[11px] text-slate-600 space-y-0.5">
+                    <div><i class="fa-solid fa-lightbulb w-4 text-amber-500"></i> ${node.concept_count} concepto(s)</div>
+                    <div><i class="fa-solid fa-table w-4 text-slate-400"></i> ${tables ? tables + ' tabla(s) permitida(s)' : 'Sin límite de tablas'}</div>
+                    ${node.description ? `<div class="text-slate-500 line-clamp-2">${esc(node.description)}</div>` : ''}
+                </div>`;
+            enableDrag(el, node);
+            canvas.appendChild(el);
+        });
+        renderEdges();
+    }
+
+    function nodeCenter(id) {
+        const el = canvas.querySelector(`.kg-node[data-id="${id}"]`);
+        if (!el) return null;
+        return { x: el.offsetLeft + el.offsetWidth / 2, y: el.offsetTop + el.offsetHeight / 2, w: el.offsetWidth, h: el.offsetHeight };
+    }
+
+    function edgePoint(from, to) {
+        // punto en el borde del rectángulo "from" en dirección a "to"
+        const dx = to.x - from.x, dy = to.y - from.y;
+        if (!dx && !dy) return from;
+        const sx = (from.w / 2) / Math.abs(dx || 1e-9), sy = (from.h / 2) / Math.abs(dy || 1e-9);
+        const s = Math.min(sx, sy);
+        return { x: from.x + dx * s, y: from.y + dy * s };
+    }
+
+    function renderEdges() {
+        $$('.kg-edge', svg).forEach((el) => el.remove());
+        state.edges.forEach((edge) => {
+            const a = nodeCenter(edge.source_node_id), b = nodeCenter(edge.target_node_id);
+            if (!a || !b) return;
+            const p1 = edgePoint(a, b), p2 = edgePoint(b, a);
+            const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+            g.setAttribute('class', 'kg-edge');
+            g.innerHTML = `
+                <line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="#64748b" stroke-width="2" marker-end="url(#kgArrow)"></line>
+                <text x="${(p1.x + p2.x) / 2}" y="${(p1.y + p2.y) / 2 - 6}" text-anchor="middle" font-size="11" fill="#475569"
+                      style="paint-order:stroke;stroke:#f8fafc;stroke-width:4px">${esc(edge.relation)}</text>`;
+            svg.appendChild(g);
+        });
+    }
+
+    function enableDrag(el, node) {
+        let startX, startY, origX, origY, moved = false;
+        el.addEventListener('mousedown', (ev) => {
+            if (ev.button !== 0) return;
+            startX = ev.clientX; startY = ev.clientY;
+            origX = el.offsetLeft; origY = el.offsetTop; moved = false;
+            el.classList.add('cursor-grabbing');
+            const onMove = (e) => {
+                const dx = e.clientX - startX, dy = e.clientY - startY;
+                if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
+                el.style.left = Math.max(0, origX + dx) + 'px';
+                el.style.top = Math.max(0, origY + dy) + 'px';
+                renderEdges();
+            };
+            const onUp = () => {
+                document.removeEventListener('mousemove', onMove);
+                document.removeEventListener('mouseup', onUp);
+                el.classList.remove('cursor-grabbing');
+                state.positions[node.id] = { x: el.offsetLeft, y: el.offsetTop };
+                savePositions();
+                if (!moved) onNodeClick(node);
+            };
+            document.addEventListener('mousemove', onMove);
+            document.addEventListener('mouseup', onUp);
+        });
+    }
+
+    async function onNodeClick(node) {
+        if (state.connectMode) {
+            if (!state.connectFrom) {
+                state.connectFrom = node.id;
+                renderCanvas();
+                return;
+            }
+            if (state.connectFrom === node.id) return;
+            const source = state.connectFrom;
+            setConnectMode(false);
+            const r = window.Swal ? await prompt2('Relación entre nodos', [{ name: 'relation', label: 'Relación (ej. alimenta, depende de)', value: 'relacionado' }]) : { relation: 'relacionado' };
+            if (!r) return;
+            try {
+                await http.post(`/nodes/${source}/edges`, { target_node_id: node.id, relation: r.relation || 'relacionado' });
+                toastOk('Nodos conectados.');
+                await loadGraph();
+            } catch (err) { showError(err); }
+            return;
+        }
+        openNodePanel(node.id);
+    }
+
+    function setConnectMode(on) {
+        state.connectMode = on;
+        state.connectFrom = null;
+        $('#kgConnectHint').classList.toggle('hidden', !on);
+        renderCanvas();
+    }
+
+    // ---------------- datos ----------------
+    async function loadGraph() {
+        try {
+            const { data } = await http.get('/graph');
+            state.nodes = data.nodes || [];
+            state.edges = data.edges || [];
+            renderCanvas();
+            fillNodeSelect($('#kgFilterNode'), true);
+            if (state.selectedNodeId) {
+                if (state.nodes.some((n) => n.id === state.selectedNodeId)) await openNodePanel(state.selectedNodeId, true);
+                else closeNodePanel();
+            }
+        } catch (err) { showError(err); }
+    }
+
+    function fillNodeSelect(select, withAll) {
+        const current = select.value;
+        select.innerHTML = (withAll ? '<option value="">Todos</option>' : '<option value="">— Selecciona un nodo —</option>') +
+            state.nodes.map((n) => `<option value="${n.id}">${esc(n.name)}</option>`).join('');
+        if ([...select.options].some((o) => o.value === current)) select.value = current;
+    }
+
+    async function fillConceptSelect(select, nodeId, withAll) {
+        select.innerHTML = withAll ? '<option value="">Todos</option>' : '<option value="">— Selecciona un concepto —</option>';
+        if (!nodeId) return [];
+        try {
+            const { data } = await http.get(`/nodes/${nodeId}/concepts`);
+            select.innerHTML += data.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+            return data;
+        } catch (err) { showError(err); return []; }
+    }
+
+    // ---------------- panel del nodo ----------------
+    const panel = $('#kgNodePanel');
+    const nodeForm = $('#kgNodeForm');
+
+    function fillConnections() {
+        const sel = nodeForm.elements.connection_id;
+        sel.innerHTML = '<option value="">— Sin restricción —</option>' +
+            connections.map((c) => `<option value="${esc(c.id)}">${esc(c.name)} (${esc(String(c.engine || '').toUpperCase())})</option>`).join('');
+    }
+
+    async function openNodePanel(nodeId, keepScroll) {
+        const node = state.nodes.find((n) => n.id === nodeId);
+        if (!node) return;
+        state.selectedNodeId = nodeId;
+        panel.classList.remove('hidden');
+        panel.classList.add('flex');
+        if (!keepScroll) renderCanvas();
+        nodeForm.elements.id.value = node.id;
+        nodeForm.elements.name.value = node.name;
+        nodeForm.elements.description.value = node.description || '';
+        nodeForm.elements.scope_description.value = node.scope_description || '';
+        nodeForm.elements.connection_id.value = node.connection_id || '';
+        nodeForm.elements.allowed_tables.value = (node.allowed_tables || []).join(', ');
+        $('#kgDeleteNode').classList.remove('hidden');
+        $('#kgConceptsSection').classList.remove('hidden');
+        renderNodeEdges(node);
+        await renderConcepts(node.id);
+    }
+
+    function openNewNodePanel() {
+        state.selectedNodeId = null;
+        renderCanvas();
+        panel.classList.remove('hidden');
+        panel.classList.add('flex');
+        nodeForm.reset();
+        nodeForm.elements.id.value = '';
+        $('#kgDeleteNode').classList.add('hidden');
+        $('#kgConceptsSection').classList.add('hidden');
+        $('#kgNodeEdges').innerHTML = '';
+        nodeForm.elements.name.focus();
+    }
+
+    function closeNodePanel() {
+        state.selectedNodeId = null;
+        panel.classList.add('hidden');
+        panel.classList.remove('flex');
+        renderCanvas();
+    }
+
+    function renderNodeEdges(node) {
+        const name = (id) => esc(state.nodes.find((n) => n.id === id)?.name || '?');
+        const mine = state.edges.filter((e) => e.source_node_id === node.id || e.target_node_id === node.id);
+        $('#kgNodeEdges').innerHTML = mine.length ? '<p class="font-bold text-[10px] uppercase text-slate-500 mt-2">Conexiones</p>' + mine.map((e) => `
+            <div class="flex items-center gap-1">
+                <span>${name(e.source_node_id)} <i class="fa-solid fa-arrow-right text-slate-400"></i> ${name(e.target_node_id)} <em class="text-slate-400">(${esc(e.relation)})</em></span>
+                <button type="button" class="kg-del-edge ml-auto text-rose-500" data-id="${e.id}" title="Quitar conexión"><i class="fa-solid fa-xmark"></i></button>
+            </div>`).join('') : '';
+    }
+
+    async function renderConcepts(nodeId) {
+        const list = $('#kgConceptList');
+        list.innerHTML = '<p class="text-xs text-slate-400">Cargando…</p>';
+        let concepts = [];
+        try { concepts = (await http.get(`/nodes/${nodeId}/concepts`)).data; } catch (err) { showError(err); }
+        if (!concepts.length) {
+            list.innerHTML = '<p class="text-xs text-slate-400">Este nodo aún no tiene conceptos.</p>';
+            return;
+        }
+        list.innerHTML = concepts.map((c) => `
+            <div class="border border-slate-200" data-concept="${c.id}">
+                <div class="flex items-center gap-2 px-2.5 py-2 bg-slate-50">
+                    <button type="button" class="kg-toggle-concept text-left flex-1 text-xs font-bold text-slate-800">
+                        <i class="fa-solid fa-chevron-right text-[9px] mr-1"></i>${esc(c.name)}
+                        <span class="ml-1 text-[10px] font-normal text-slate-500">${c.lexicon_count} término(s)</span>
+                    </button>
+                    <button type="button" class="kg-edit-concept text-slate-400 hover:text-slate-700" title="Editar"><i class="fa-solid fa-pen text-[10px]"></i></button>
+                    <button type="button" class="kg-del-concept text-slate-400 hover:text-rose-600" title="Eliminar"><i class="fa-solid fa-trash text-[10px]"></i></button>
+                </div>
+                ${c.description ? `<p class="px-2.5 pt-1.5 text-[11px] text-slate-500">${esc(c.description)}</p>` : ''}
+                <div class="kg-lexicon hidden p-2.5 space-y-1.5"></div>
+            </div>`).join('');
+        list._concepts = concepts;
+    }
+
+    async function renderLexicon(box, conceptId) {
+        box.innerHTML = '<p class="text-xs text-slate-400">Cargando…</p>';
+        let terms = [];
+        try { terms = (await http.get(`/concepts/${conceptId}/lexicon`)).data; } catch (err) { showError(err); }
+        box.innerHTML = `
+            <p class="text-[10px] font-bold uppercase text-slate-500">Léxico</p>
+            ${terms.map((t) => `
+                <div class="flex items-start gap-2 text-[11px]" data-term="${t.id}">
+                    <span class="px-1.5 py-0.5 bg-amber-50 border border-amber-200 font-bold text-amber-800">${esc(t.term)}</span>
+                    <span class="flex-1 text-slate-700">${esc(t.meaning)}${(t.synonyms || []).length ? `<br><span class="text-slate-400">Sinónimos: ${esc(t.synonyms.join(', '))}</span>` : ''}</span>
+                    <button type="button" class="kg-edit-term text-slate-400 hover:text-slate-700"><i class="fa-solid fa-pen text-[10px]"></i></button>
+                    <button type="button" class="kg-del-term text-slate-400 hover:text-rose-600"><i class="fa-solid fa-trash text-[10px]"></i></button>
+                </div>`).join('') || '<p class="text-[11px] text-slate-400">Sin términos todavía.</p>'}
+            <button type="button" class="kg-new-term text-xs font-bold text-datamind-primary"><i class="fa-solid fa-plus"></i> Término</button>`;
+        box._terms = terms;
+    }
+
+    // ---------------- enseñanzas ----------------
+    const teachModal = $('#kgTeachModal');
+    const teachForm = $('#kgTeachForm');
+
+    function addRow(containerId, values = {}) {
+        const box = document.getElementById(containerId);
+        const cols = box.dataset.cols.split(',').map((c) => c.split(':'));
+        const row = document.createElement('div');
+        row.className = 'kg-row flex gap-1.5';
+        row.innerHTML = cols.map(([key, label]) =>
+            `<input data-key="${key}" placeholder="${esc(label)}" value="${esc(values[key] || '')}" class="flex-1 text-xs p-1.5 border border-slate-200">`).join('') +
+            '<button type="button" class="kg-del-row px-2 text-rose-500"><i class="fa-solid fa-xmark"></i></button>';
+        box.appendChild(row);
+    }
+    function readRows(containerId) {
+        return $$(`#${containerId} .kg-row`).map((row) => {
+            const o = {};
+            $$('input', row).forEach((i) => { if (i.value.trim()) o[i.dataset.key] = i.value.trim(); });
+            return o;
+        }).filter((o) => Object.keys(o).length);
+    }
+
+    function setTeachType(type) {
+        state.teachType = type;
+        $$('.kg-type').forEach((b) => {
+            const on = b.dataset.type === type;
+            b.classList.toggle('border-datamind-primary', on);
+            b.classList.toggle('ring-1', on);
+            b.classList.toggle('ring-datamind-primary', on);
+            b.classList.toggle('text-datamind-primary', on);
+        });
+        $$('.kg-type-form').forEach((f) => f.classList.toggle('hidden', f.dataset.form !== type));
+    }
+
+    async function openTeachModal(existing) {
+        teachForm.reset();
+        ['kgJoins', 'kgCodes', 'kgVars'].forEach((id) => { document.getElementById(id).innerHTML = ''; });
+        fillNodeSelect(teachForm.elements.node_id, false);
+        teachForm.elements.edit_id.value = existing ? existing.id : '';
+        teachForm.elements.edit_type.value = existing ? existing.teaching_type : '';
+        $$('.kg-type').forEach((b) => { b.disabled = !!existing; b.classList.toggle('opacity-50', !!existing && b.dataset.type !== existing.teaching_type); });
+        teachForm.elements.node_id.disabled = !!existing;
+        teachForm.elements.concept_id.disabled = !!existing;
+        teachForm.elements.activate.closest('label').classList.toggle('hidden', !!existing);
+
+        if (existing) {
+            teachForm.elements.node_id.value = existing.node_id;
+            await fillConceptSelect(teachForm.elements.concept_id, existing.node_id, false);
+            teachForm.elements.concept_id.value = existing.concept_id;
+            teachForm.elements.title.value = existing.title;
+            teachForm.elements.description.value = existing.description || '';
+            fillPayload(existing.teaching_type, existing.payload || {});
+            setTeachType(existing.teaching_type);
+        } else {
+            const nodeId = state.selectedNodeId || '';
+            teachForm.elements.node_id.value = nodeId;
+            await fillConceptSelect(teachForm.elements.concept_id, nodeId, false);
+            setTeachType(state.teachType || 'composite_query');
+            addRow('kgCodes');
+        }
+        teachModal.classList.remove('hidden');
+        if (!state.nodes.length && window.Swal) {
+            Swal.fire({ icon: 'info', title: 'Primero crea un nodo', text: 'Toda enseñanza necesita un nodo y un concepto. Crea el contexto en la pestaña Nodos.' });
+        }
+    }
+
+    function fillPayload(type, p) {
+        const f = teachForm.elements;
+        if (type === 'composite_query') {
+            f.question_examples.value = (p.question_examples || []).join('\n');
+            f.tables.value = (p.tables || []).join(', ');
+            (p.joins || []).forEach((j) => addRow('kgJoins', j));
+            f.filters.value = p.filters || '';
+            f.sql_template.value = p.sql_template || '';
+        } else if (type === 'code_state') {
+            f.table_name.value = p.table_name || '';
+            f.column_name.value = p.column_name || '';
+            (p.values || []).forEach((v) => addRow('kgCodes', v));
+        } else if (type === 'sql_example') {
+            f.question.value = p.question || '';
+            f.sql.value = p.sql || '';
+            f.expected_columns.value = (p.expected_columns || []).join(', ');
+        } else if (type === 'formula_kpi') {
+            f.kpi_name.value = p.kpi_name || '';
+            f.unit.value = p.unit || '';
+            f.formula.value = p.formula || '';
+            (p.variables || []).forEach((v) => addRow('kgVars', v));
+            f.interpretation.value = p.interpretation || '';
+        }
+    }
+
+    function buildPayload(type) {
+        const f = teachForm.elements;
+        if (type === 'composite_query') {
+            return {
+                question_examples: lines(f.question_examples.value),
+                tables: csv(f.tables.value),
+                joins: readRows('kgJoins'),
+                filters: f.filters.value.trim() || null,
+                sql_template: f.sql_template.value.trim() || null,
+            };
+        }
+        if (type === 'code_state') {
+            return { table_name: f.table_name.value.trim(), column_name: f.column_name.value.trim(), values: readRows('kgCodes') };
+        }
+        if (type === 'sql_example') {
+            return { question: f.question.value.trim(), sql: f.sql.value.trim(), expected_columns: csv(f.expected_columns.value) };
+        }
+        return {
+            kpi_name: f.kpi_name.value.trim(),
+            formula: f.formula.value.trim(),
+            variables: readRows('kgVars'),
+            unit: f.unit.value.trim() || null,
+            interpretation: f.interpretation.value.trim() || null,
+        };
+    }
+
+    function validatePayload(type, p) {
+        if (type === 'composite_query' && !p.tables.length) return 'Indica al menos una tabla.';
+        if (type === 'composite_query' && p.joins.some((j) => !j.left || !j.right || !j.on)) return 'Cada join necesita tabla izquierda, derecha y condición.';
+        if (type === 'code_state' && (!p.table_name || !p.column_name)) return 'Indica la tabla y la columna.';
+        if (type === 'code_state' && (!p.values.length || p.values.some((v) => !v.code || !v.label))) return 'Cada valor necesita código y etiqueta.';
+        if (type === 'sql_example' && (!p.question || !p.sql)) return 'Indica la pregunta y el SQL.';
+        if (type === 'formula_kpi' && (!p.kpi_name || !p.formula)) return 'Indica el nombre del KPI y la fórmula.';
+        if (type === 'formula_kpi' && p.variables.some((v) => !v.name)) return 'Cada variable necesita nombre.';
+        return null;
+    }
+
+    async function submitTeaching(ev) {
+        ev.preventDefault();
+        const f = teachForm.elements;
+        const editId = f.edit_id.value, editType = f.edit_type.value;
+        const type = editType || state.teachType;
+        const payload = buildPayload(type);
+        const problem = (!editId && (!f.node_id.value || !f.concept_id.value)) ? 'Selecciona el nodo y el concepto.' : validatePayload(type, payload);
+        if (problem) { showError({ message: problem }); return; }
+
+        const btn = $('#kgTeachSubmit');
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Guardando…';
+        try {
+            if (editId) {
+                await http.patch(`/teachings/${editType}/${editId}`, { title: f.title.value.trim(), description: f.description.value.trim() || null, payload });
+                toastOk('Enseñanza actualizada.');
+            } else {
+                const { data } = await http.post('/teachings', {
+                    teaching_type: type,
+                    node_id: f.node_id.value,
+                    concept_id: f.concept_id.value,
+                    title: f.title.value.trim(),
+                    description: f.description.value.trim() || null,
+                    activate: f.activate.checked,
+                    payload,
+                });
+                toastOk(data.status === 'active' ? `Enseñanza guardada y vectorizada (${data.chunks_created} fragmento/s).` : 'Enseñanza guardada como borrador.');
+            }
+            teachModal.classList.add('hidden');
+            await loadTeachings();
+        } catch (err) {
+            showError(err);
+        } finally {
+            btn.disabled = false;
+            btn.textContent = 'Guardar enseñanza';
+        }
+    }
+
+    async function loadTeachings() {
+        const params = {
+            node_id: $('#kgFilterNode').value || undefined,
+            concept_id: $('#kgFilterConcept').value || undefined,
+            teaching_type: $('#kgFilterType').value || undefined,
+            status: $('#kgFilterStatus').value || undefined,
+            limit: 500,
+        };
+        const body = $('#kgTeachingsBody');
+        body.innerHTML = '<tr><td colspan="5" class="p-3 text-slate-400">Cargando…</td></tr>';
+        try {
+            const { data } = await http.get('/teachings', { params });
+            const nodeName = (id) => esc(state.nodes.find((n) => n.id === id)?.name || '—');
+            const conceptCache = {};
+            for (const nid of [...new Set(data.map((t) => t.node_id))]) {
+                try { (await http.get(`/nodes/${nid}/concepts`)).data.forEach((c) => { conceptCache[c.id] = c.name; }); } catch (e) { /* ignorar */ }
+            }
+            body.innerHTML = data.length ? data.map((t) => `
+                <tr class="border-t border-slate-100" data-id="${t.id}" data-type="${t.teaching_type}">
+                    <td class="p-2 font-semibold text-slate-800">${esc(t.title)}</td>
+                    <td class="p-2">${esc(TYPE_LABELS[t.teaching_type] || t.teaching_type)}</td>
+                    <td class="p-2">${nodeName(t.node_id)} / ${esc(conceptCache[t.concept_id] || '—')}</td>
+                    <td class="p-2"><span class="px-1.5 py-0.5 text-[10px] font-bold border ${t.status === 'active' ? 'border-emerald-300 text-emerald-700 bg-emerald-50' : t.status === 'draft' ? 'border-slate-300 text-slate-600' : 'border-rose-200 text-rose-600 bg-rose-50'}">${STATUS_LABELS[t.status] || t.status}</span></td>
+                    <td class="p-2 text-right whitespace-nowrap">
+                        <button type="button" class="kg-t-edit px-1.5 text-slate-500 hover:text-slate-800" title="Editar"><i class="fa-solid fa-pen"></i></button>
+                        ${t.status === 'active'
+                            ? '<button type="button" class="kg-t-status px-1.5 text-amber-600" data-status="archived" title="Archivar"><i class="fa-solid fa-box-archive"></i></button>'
+                            : '<button type="button" class="kg-t-status px-1.5 text-emerald-600" data-status="active" title="Activar y vectorizar"><i class="fa-solid fa-bolt"></i></button>'}
+                        <button type="button" class="kg-t-del px-1.5 text-rose-500" title="Eliminar"><i class="fa-solid fa-trash"></i></button>
+                    </td>
+                </tr>`).join('') : '<tr><td colspan="5" class="p-3 text-slate-400">No hay enseñanzas con estos filtros.</td></tr>';
+            body._items = data;
+        } catch (err) {
+            body.innerHTML = '';
+            showError(err);
+        }
+    }
+
+    // ---------------- eventos ----------------
+    $$('.kg-tab').forEach((btn) => btn.addEventListener('click', () => {
+        const tab = btn.dataset.tab;
+        $$('.kg-tab').forEach((b) => {
+            const on = b === btn;
+            b.classList.toggle('bg-datamind-primary', on);
+            b.classList.toggle('text-white', on);
+            b.classList.toggle('bg-white', !on);
+            b.classList.toggle('text-slate-600', !on);
+        });
+        $('#kgCanvasPane').classList.toggle('hidden', tab !== 'canvas');
+        $('#kgTeachingsPane').classList.toggle('hidden', tab !== 'teachings');
+        $('#kgBtnNewNode').classList.toggle('hidden', tab !== 'canvas');
+        $('#kgBtnConnect').classList.toggle('hidden', tab !== 'canvas');
+        if (tab === 'teachings') loadTeachings();
+    }));
+
+    $('#kgBtnNewNode').addEventListener('click', openNewNodePanel);
+    $('#kgBtnConnect').addEventListener('click', () => {
+        if (state.nodes.length < 2) { showError({ message: 'Necesitas al menos dos nodos para conectarlos.' }); return; }
+        setConnectMode(!state.connectMode);
+    });
+    $('#kgCancelConnect').addEventListener('click', () => setConnectMode(false));
+    $('#kgClosePanel').addEventListener('click', closeNodePanel);
+    $('#kgBtnTeach').addEventListener('click', () => openTeachModal(null));
+    $$('.kg-close-teach').forEach((b) => b.addEventListener('click', () => teachModal.classList.add('hidden')));
+    $$('.kg-type').forEach((b) => b.addEventListener('click', () => setTeachType(b.dataset.type)));
+    teachForm.addEventListener('submit', submitTeaching);
+    teachForm.elements.node_id.addEventListener('change', (e) => fillConceptSelect(teachForm.elements.concept_id, e.target.value, false));
+    teachForm.addEventListener('click', (e) => {
+        const add = e.target.closest('.kg-add-row');
+        if (add) addRow(add.dataset.target);
+        const del = e.target.closest('.kg-del-row');
+        if (del) del.closest('.kg-row').remove();
+    });
+
+    nodeForm.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const f = nodeForm.elements;
+        const payload = {
+            name: f.name.value.trim(),
+            description: f.description.value.trim() || null,
+            scope_description: f.scope_description.value.trim() || null,
+            connection_id: f.connection_id.value || null,
+            allowed_tables: csv(f.allowed_tables.value),
+        };
+        try {
+            if (f.id.value) {
+                await http.patch(`/nodes/${f.id.value}`, payload);
+                toastOk('Nodo actualizado.');
+            } else {
+                const { data } = await http.post('/nodes', payload);
+                state.selectedNodeId = data.id;
+                toastOk('Nodo creado. Ahora agrega sus conceptos.');
+            }
+            await loadGraph();
+        } catch (err) { showError(err); }
+    });
+
+    $('#kgDeleteNode').addEventListener('click', async () => {
+        const id = nodeForm.elements.id.value;
+        if (!id || !(await confirmDanger('Se eliminará el nodo con todos sus conceptos, léxico y enseñanzas (también sus vectores).'))) return;
+        try {
+            await http.delete(`/nodes/${id}`);
+            delete state.positions[id];
+            savePositions();
+            closeNodePanel();
+            toastOk('Nodo eliminado.');
+            await loadGraph();
+        } catch (err) { showError(err); }
+    });
+
+    $('#kgNodeEdges').addEventListener('click', async (e) => {
+        const btn = e.target.closest('.kg-del-edge');
+        if (!btn || !(await confirmDanger('Se quitará esta conexión entre nodos.'))) return;
+        try { await http.delete(`/edges/${btn.dataset.id}`); await loadGraph(); } catch (err) { showError(err); }
+    });
+
+    $('#kgBtnNewConcept').addEventListener('click', async () => {
+        const nodeId = state.selectedNodeId;
+        if (!nodeId) return;
+        const v = await prompt2('Nuevo concepto', [
+            { name: 'name', label: 'Nombre', placeholder: 'Movimiento por OP', required: true },
+            { name: 'description', label: 'Descripción', textarea: true },
+        ]);
+        if (!v) return;
+        try {
+            await http.post(`/nodes/${nodeId}/concepts`, { name: v.name, description: v.description || null });
+            toastOk('Concepto creado.');
+            await loadGraph();
+        } catch (err) { showError(err); }
+    });
+
+    $('#kgConceptList').addEventListener('click', async (e) => {
+        const card = e.target.closest('[data-concept]');
+        if (!card) return;
+        const conceptId = card.dataset.concept;
+        const concept = ($('#kgConceptList')._concepts || []).find((c) => c.id === conceptId) || {};
+        const lexBox = card.querySelector('.kg-lexicon');
+
+        if (e.target.closest('.kg-toggle-concept')) {
+            const open = lexBox.classList.toggle('hidden') === false;
+            card.querySelector('.kg-toggle-concept i').className = `fa-solid ${open ? 'fa-chevron-down' : 'fa-chevron-right'} text-[9px] mr-1`;
+            if (open) await renderLexicon(lexBox, conceptId);
+            return;
+        }
+        if (e.target.closest('.kg-edit-concept')) {
+            const v = await prompt2('Editar concepto', [
+                { name: 'name', label: 'Nombre', value: concept.name, required: true },
+                { name: 'description', label: 'Descripción', value: concept.description, textarea: true },
+            ]);
+            if (!v) return;
+            try { await http.patch(`/concepts/${conceptId}`, { name: v.name, description: v.description || null }); await loadGraph(); } catch (err) { showError(err); }
+            return;
+        }
+        if (e.target.closest('.kg-del-concept')) {
+            if (!(await confirmDanger('Se eliminará el concepto con su léxico y enseñanzas (también sus vectores).'))) return;
+            try { await http.delete(`/concepts/${conceptId}`); toastOk('Concepto eliminado.'); await loadGraph(); } catch (err) { showError(err); }
+            return;
+        }
+        const termRow = e.target.closest('[data-term]');
+        const term = termRow ? (lexBox._terms || []).find((t) => t.id === termRow.dataset.term) : null;
+        if (e.target.closest('.kg-new-term') || e.target.closest('.kg-edit-term')) {
+            const v = await prompt2(term ? 'Editar término' : 'Nuevo término del léxico', [
+                { name: 'term', label: 'Término', value: term?.term, placeholder: 'OP', required: true },
+                { name: 'meaning', label: 'Significado', value: term?.meaning, placeholder: 'Operación de producción', required: true },
+                { name: 'synonyms', label: 'Sinónimos (separados por coma)', value: (term?.synonyms || []).join(', ') },
+            ]);
+            if (!v) return;
+            const payload = { term: v.term, meaning: v.meaning, synonyms: csv(v.synonyms) };
+            try {
+                if (term) await http.patch(`/lexicon/${term.id}`, payload);
+                else await http.post(`/concepts/${conceptId}/lexicon`, payload);
+                toastOk('Léxico guardado y vectorizado.');
+                await renderLexicon(lexBox, conceptId);
+            } catch (err) { showError(err); }
+            return;
+        }
+        if (e.target.closest('.kg-del-term') && term) {
+            if (!(await confirmDanger(`Se eliminará el término «${term.term}».`))) return;
+            try { await http.delete(`/lexicon/${term.id}`); await renderLexicon(lexBox, conceptId); } catch (err) { showError(err); }
+        }
+    });
+
+    $('#kgFilterNode').addEventListener('change', async (e) => {
+        await fillConceptSelect($('#kgFilterConcept'), e.target.value, true);
+        loadTeachings();
+    });
+    ['#kgFilterConcept', '#kgFilterType', '#kgFilterStatus'].forEach((s) => $(s).addEventListener('change', loadTeachings));
+
+    $('#kgTeachingsBody').addEventListener('click', async (e) => {
+        const row = e.target.closest('tr[data-id]');
+        if (!row) return;
+        const item = ($('#kgTeachingsBody')._items || []).find((t) => t.id === row.dataset.id);
+        const type = row.dataset.type;
+        try {
+            if (e.target.closest('.kg-t-edit') && item) {
+                await openTeachModal(item);
+            } else if (e.target.closest('.kg-t-status')) {
+                const status = e.target.closest('.kg-t-status').dataset.status;
+                await http.post(`/teachings/${type}/${row.dataset.id}/status`, { status });
+                toastOk(status === 'active' ? 'Enseñanza activada y vectorizada.' : 'Enseñanza archivada (vectores eliminados).');
+                await loadTeachings();
+            } else if (e.target.closest('.kg-t-del')) {
+                if (!(await confirmDanger('Se eliminará la enseñanza y sus vectores.'))) return;
+                await http.delete(`/teachings/${type}/${row.dataset.id}`);
+                toastOk('Enseñanza eliminada.');
+                await loadTeachings();
+            }
+        } catch (err) { showError(err); }
+    });
+
+    window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            if (!teachModal.classList.contains('hidden')) teachModal.classList.add('hidden');
+            else if (state.connectMode) setConnectMode(false);
+        }
+    });
+
+    fillConnections();
+    loadGraph();
+})();
