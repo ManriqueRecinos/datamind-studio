@@ -87,7 +87,35 @@ class KnowledgeGraphController extends Controller
         return $this->respond($this->client->call('DELETE', "/edges/{$edge}"));
     }
 
-    // ---------- Conceptos ----------
+    // ---------- Conceptos (independientes; se asignan a los nodos de muchos a muchos) ----------
+    public function allConcepts(Request $request): JsonResponse
+    {
+        $query = array_filter($request->only(['q', 'node_id', 'unassigned_to']), fn ($v) => $v !== null && $v !== '');
+        return $this->respond($this->client->call('GET', '/concepts', [], $query));
+    }
+
+    public function storeIndependentConcept(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'name' => 'required|string|max:150',
+            'description' => 'nullable|string',
+            'node_ids' => 'nullable|array',
+            'node_ids.*' => 'uuid',
+        ]);
+        $data['node_ids'] = $data['node_ids'] ?? [];
+        return $this->respond($this->client->call('POST', '/concepts', $data));
+    }
+
+    public function assignConcept(string $node, string $concept): JsonResponse
+    {
+        return $this->respond($this->client->call('PUT', "/nodes/{$node}/concepts/{$concept}"));
+    }
+
+    public function unassignConcept(string $node, string $concept): JsonResponse
+    {
+        return $this->respond($this->client->call('DELETE', "/nodes/{$node}/concepts/{$concept}"));
+    }
+
     public function concepts(string $node): JsonResponse
     {
         return $this->respond($this->client->call('GET', "/nodes/{$node}/concepts"));
@@ -101,7 +129,12 @@ class KnowledgeGraphController extends Controller
 
     public function updateConcept(Request $request, string $concept): JsonResponse
     {
-        $data = $request->validate(['name' => 'sometimes|string|max:150', 'description' => 'nullable|string']);
+        $data = $request->validate([
+            'name' => 'sometimes|string|max:150',
+            'description' => 'nullable|string',
+            'node_ids' => 'sometimes|array',
+            'node_ids.*' => 'uuid',
+        ]);
         return $this->respond($this->client->call('PATCH', "/concepts/{$concept}", $data));
     }
 
@@ -153,28 +186,18 @@ class KnowledgeGraphController extends Controller
      */
     public function legacyConcepts(): JsonResponse
     {
-        [$status, $graph] = $this->client->call('GET', '/graph');
+        [$status, $concepts] = $this->client->call('GET', '/concepts');
         if ($status !== 200) {
-            return response()->json($graph, $status);
+            return response()->json($concepts, $status);
         }
-        $out = [];
-        foreach ($graph['nodes'] ?? [] as $node) {
-            [$cStatus, $concepts] = $this->client->call('GET', "/nodes/{$node['id']}/concepts");
-            if ($cStatus !== 200) {
-                continue;
-            }
-            foreach ($concepts as $c) {
-                $out[] = [
-                    'id' => $c['id'],
-                    'node_id' => $node['id'],
-                    'short_name' => $c['name'],
-                    'long_name' => $node['name'] . ' / ' . $c['name'],
-                    'description' => $c['description'] ?? '',
-                    'created_at' => $c['created_at'] ?? null,
-                ];
-            }
-        }
-        return response()->json($out);
+        return response()->json(array_map(fn ($c) => [
+            'id' => $c['id'],
+            'short_name' => $c['name'],
+            'long_name' => $c['name'],
+            'description' => $c['description'] ?? '',
+            'node_ids' => $c['node_ids'] ?? [],
+            'created_at' => $c['created_at'] ?? null,
+        ], $concepts));
     }
 
     public function legacyConceptWrite(): JsonResponse

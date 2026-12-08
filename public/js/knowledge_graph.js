@@ -314,6 +314,7 @@
         try {
             const { data } = await http.get(`/nodes/${nodeId}/concepts`);
             select.innerHTML += data.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+            if (!data.length && !withAll) select.options[0].text = 'Este nodo no tiene conceptos: asígnalos o crea uno con «+ Concepto»';
             refreshPicker(select);
             return data;
         } catch (err) { showError(err); return []; }
@@ -377,29 +378,103 @@
             </div>`).join('') : '';
     }
 
-    async function renderConcepts(nodeId) {
-        const list = $('#kgConceptList');
-        list.innerHTML = '<p class="text-xs text-slate-400">Cargando…</p>';
-        let concepts = [];
-        try { concepts = (await http.get(`/nodes/${nodeId}/concepts`)).data; } catch (err) { showError(err); }
-        if (!concepts.length) {
-            list.innerHTML = '<p class="text-xs text-slate-400">Este nodo aún no tiene conceptos.</p>';
-            return;
-        }
-        list.innerHTML = concepts.map((c) => `
-            <div class="border border-slate-200" data-concept="${c.id}">
+    // Tarjeta de un concepto. mode «node»: dentro de un nodo (se puede quitar de él); mode «catalog»: catálogo global.
+    function conceptCardHtml(c, mode) {
+        const names = (c.node_ids || []).map((id) => state.nodes.find((n) => n.id === id)?.name).filter(Boolean);
+        const others = mode === 'node' ? names.filter((n) => n !== state.nodes.find((x) => x.id === state.selectedNodeId)?.name) : names;
+        const chips = others.map((n) => `<span class="px-1.5 py-0.5 text-[10px] bg-slate-100 border border-slate-200 text-slate-600"><i class="fa-solid fa-cube text-datamind-primary"></i> ${esc(n)}</span>`).join(' ');
+        const nodesLine = mode === 'node'
+            ? (others.length ? `<div class="px-2.5 pt-1.5 flex flex-wrap items-center gap-1 text-[10px] text-slate-400">También en: ${chips}</div>` : '')
+            : `<div class="px-2.5 pt-1.5 flex flex-wrap items-center gap-1 text-[10px] text-slate-400">${names.length ? 'Nodos: ' + chips : '<span class="text-amber-600"><i class="fa-solid fa-triangle-exclamation"></i> Sin asignar a ningún nodo</span>'}</div>`;
+        return `
+            <div class="border border-slate-200 bg-white" data-concept="${c.id}">
                 <div class="flex items-center gap-2 px-2.5 py-2 bg-slate-50">
                     <button type="button" class="kg-toggle-concept text-left flex-1 text-xs font-bold text-slate-800">
                         <i class="fa-solid fa-chevron-right text-[9px] mr-1"></i>${esc(c.name)}
                         <span class="ml-1 text-[10px] font-normal text-slate-500">${c.lexicon_count} término(s)</span>
                     </button>
+                    ${mode === 'catalog' ? '<button type="button" class="kg-assign-concept text-slate-400 hover:text-datamind-primary" title="Asignar a nodos"><i class="fa-solid fa-cube text-[10px]"></i></button>' : ''}
                     <button type="button" class="kg-edit-concept text-slate-400 hover:text-slate-700" title="Editar"><i class="fa-solid fa-pen text-[10px]"></i></button>
-                    <button type="button" class="kg-del-concept text-slate-400 hover:text-rose-600" title="Eliminar"><i class="fa-solid fa-trash text-[10px]"></i></button>
+                    ${mode === 'node'
+                        ? '<button type="button" class="kg-unassign-concept text-slate-400 hover:text-rose-600" title="Quitar de este nodo (el concepto sigue existiendo)"><i class="fa-solid fa-link-slash text-[10px]"></i></button>'
+                        : '<button type="button" class="kg-del-concept text-slate-400 hover:text-rose-600" title="Eliminar el concepto"><i class="fa-solid fa-trash text-[10px]"></i></button>'}
                 </div>
+                ${nodesLine}
                 ${c.description ? `<p class="px-2.5 pt-1.5 text-[11px] text-slate-500">${esc(c.description)}</p>` : ''}
                 <div class="kg-lexicon hidden p-2.5 space-y-1.5"></div>
-            </div>`).join('');
+            </div>`;
+    }
+
+    async function renderConcepts(nodeId) {
+        const list = $('#kgConceptList');
+        list.innerHTML = '<p class="text-xs text-slate-400">Cargando…</p>';
+        let concepts = [];
+        try { concepts = (await http.get(`/nodes/${nodeId}/concepts`)).data; } catch (err) { showError(err); }
         list._concepts = concepts;
+        list.innerHTML = concepts.length
+            ? concepts.map((c) => conceptCardHtml(c, 'node')).join('')
+            : '<p class="text-xs text-slate-400">Este nodo aún no tiene conceptos. Asigna uno existente o crea uno nuevo.</p>';
+        loadAssignable(nodeId);
+    }
+
+    // Conceptos existentes que aún no están en el nodo (selector con búsqueda)
+    async function loadAssignable(nodeId) {
+        const sel = $('#kgAssignConcept');
+        let items = [];
+        try { items = (await http.get('/concepts', { params: { unassigned_to: nodeId } })).data; } catch (err) { /* sin permisos */ }
+        sel.innerHTML = `<option value="">${items.length ? 'Asignar un concepto existente…' : 'No hay más conceptos por asignar'}</option>` +
+            items.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+        sel.disabled = !items.length;
+        $('#kgBtnAssign').disabled = !items.length;
+        if (window.jQuery && jQuery.fn.select2 && jQuery(sel).hasClass('select2-hidden-accessible')) jQuery(sel).trigger('change.select2');
+    }
+
+    // Catálogo global de conceptos
+    async function renderAllConcepts() {
+        const box = $('#kgAllConcepts');
+        box.innerHTML = '<p class="text-xs text-slate-400">Cargando…</p>';
+        let concepts = [];
+        try { concepts = (await http.get('/concepts', { params: { q: $('#kgConceptSearch').value.trim() || undefined } })).data; } catch (err) { showError(err); }
+        box._concepts = concepts;
+        box.innerHTML = concepts.length
+            ? concepts.map((c) => conceptCardHtml(c, 'catalog')).join('')
+            : '<p class="text-xs text-slate-400">No hay conceptos todavía. Crea el primero con «Nuevo concepto».</p>';
+    }
+
+    // Diálogo para asignar un concepto a uno o varios nodos
+    function assignDialog(concept) {
+        return new Promise((resolve) => {
+            const current = new Set(concept.node_ids || []);
+            const wrap = document.createElement('div');
+            wrap.className = 'fixed inset-0 bg-slate-900/60 flex items-center justify-center p-4';
+            wrap.style.zIndex = 9999;
+            wrap.innerHTML = `
+                <div class="bg-white border border-slate-200 w-full max-w-md shadow-xl">
+                    <div class="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+                        <h3 class="text-sm font-bold text-slate-900"><i class="fa-solid fa-cube text-datamind-primary mr-1"></i> Asignar «${esc(concept.name)}» a nodos</h3>
+                        <button type="button" data-x class="text-slate-400 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
+                    </div>
+                    <div class="p-4 space-y-2 max-h-80 overflow-y-auto">
+                        ${state.nodes.length ? state.nodes.map((n) => `
+                            <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                                <input type="checkbox" value="${n.id}" ${current.has(n.id) ? 'checked' : ''}> ${esc(n.name)}
+                            </label>`).join('') : '<p class="text-xs text-slate-500">Aún no hay nodos. Crea uno en la pestaña Nodos.</p>'}
+                    </div>
+                    <div class="px-4 py-3 border-t border-slate-200 flex justify-end gap-2">
+                        <button type="button" data-x class="px-3 py-1.5 bg-white border border-slate-300 text-xs font-semibold text-slate-700">Cancelar</button>
+                        <button type="button" data-save class="px-3 py-1.5 bg-datamind-primary text-white text-xs font-bold">Guardar asignación</button>
+                    </div>
+                </div>`;
+            document.body.appendChild(wrap);
+            const close = (v) => { wrap.remove(); resolve(v); };
+            wrap.querySelectorAll('[data-x]').forEach((b) => b.addEventListener('click', () => close(null)));
+            wrap.querySelector('[data-save]').addEventListener('click', () => close($$('input:checked', wrap).map((i) => i.value)));
+        });
+    }
+
+    async function refreshConceptViews() {
+        await loadGraph();
+        if (!$('#kgConceptsPane').classList.contains('hidden')) await renderAllConcepts();
     }
 
     async function renderLexicon(box, conceptId) {
@@ -687,10 +762,12 @@
             b.classList.toggle('text-slate-600', !on);
         });
         $('#kgCanvasPane').classList.toggle('hidden', tab !== 'canvas');
+        $('#kgConceptsPane').classList.toggle('hidden', tab !== 'concepts');
         $('#kgTeachingsPane').classList.toggle('hidden', tab !== 'teachings');
         $('#kgBtnNewNode').classList.toggle('hidden', tab !== 'canvas');
         $('#kgBtnConnect').classList.toggle('hidden', tab !== 'canvas');
         if (tab === 'teachings') loadTeachings();
+        if (tab === 'concepts') renderAllConcepts();
     }));
 
     $('#kgBtnNewNode').addEventListener('click', openNewNodePanel);
@@ -810,17 +887,30 @@
         if (!v) return;
         try {
             await http.post(`/nodes/${nodeId}/concepts`, { name: v.name, description: v.description || null });
-            toastOk('Concepto creado.');
-            await loadGraph();
+            toastOk('Concepto creado y asignado a este nodo.');
+            await refreshConceptViews();
         } catch (err) { showError(err); }
     });
 
-    $('#kgConceptList').addEventListener('click', async (e) => {
+    const onConceptClick = async (e) => {
+        const container = e.currentTarget;
         const card = e.target.closest('[data-concept]');
         if (!card) return;
         const conceptId = card.dataset.concept;
-        const concept = ($('#kgConceptList')._concepts || []).find((c) => c.id === conceptId) || {};
+        const concept = (container._concepts || []).find((c) => c.id === conceptId) || {};
         const lexBox = card.querySelector('.kg-lexicon');
+
+        if (e.target.closest('.kg-assign-concept')) {
+            const picked = await assignDialog(concept);
+            if (!picked) return;
+            try { await http.patch(`/concepts/${conceptId}`, { node_ids: picked }); toastOk('Asignación guardada.'); await refreshConceptViews(); } catch (err) { showError(err); }
+            return;
+        }
+        if (e.target.closest('.kg-unassign-concept')) {
+            if (!(await confirmDanger(`Se quitará «${concept.name}» de este nodo. El concepto, su léxico y sus otros nodos no cambian.`, 'Sí, quitar'))) return;
+            try { await http.delete(`/nodes/${state.selectedNodeId}/concepts/${conceptId}`); toastOk('Concepto quitado del nodo.'); await refreshConceptViews(); } catch (err) { showError(err); }
+            return;
+        }
 
         if (e.target.closest('.kg-toggle-concept')) {
             const open = lexBox.classList.toggle('hidden') === false;
@@ -834,12 +924,12 @@
                 { name: 'description', label: 'Descripción', value: concept.description, textarea: true },
             ]);
             if (!v) return;
-            try { await http.patch(`/concepts/${conceptId}`, { name: v.name, description: v.description || null }); await loadGraph(); } catch (err) { showError(err); }
+            try { await http.patch(`/concepts/${conceptId}`, { name: v.name, description: v.description || null }); await refreshConceptViews(); } catch (err) { showError(err); }
             return;
         }
         if (e.target.closest('.kg-del-concept')) {
-            if (!(await confirmDanger('Se eliminará el concepto con su léxico y enseñanzas (también sus vectores).'))) return;
-            try { await http.delete(`/concepts/${conceptId}`); toastOk('Concepto eliminado.'); await loadGraph(); } catch (err) { showError(err); }
+            if (!(await confirmDanger(`Se eliminará «${concept.name}» de todos los nodos, con su léxico y sus enseñanzas (también sus vectores).`))) return;
+            try { await http.delete(`/concepts/${conceptId}`); toastOk('Concepto eliminado.'); await refreshConceptViews(); } catch (err) { showError(err); }
             return;
         }
         const termRow = e.target.closest('[data-term]');
@@ -864,6 +954,36 @@
             if (!(await confirmDanger(`Se eliminará el término «${term.term}».`))) return;
             try { await http.delete(`/lexicon/${term.id}`); await renderLexicon(lexBox, conceptId); } catch (err) { showError(err); }
         }
+    };
+    $('#kgConceptList').addEventListener('click', onConceptClick);
+    $('#kgAllConcepts').addEventListener('click', onConceptClick);
+
+    // Catálogo: crear un concepto aparte, buscar y asignar
+    $('#kgBtnCatalogConcept').addEventListener('click', async () => {
+        const v = await prompt2('Nuevo concepto', [
+            { name: 'name', label: 'Nombre', placeholder: 'Movimiento por OP', required: true },
+            { name: 'description', label: 'Descripción', textarea: true },
+        ]);
+        if (!v) return;
+        try {
+            const { data } = await http.post('/concepts', { name: v.name, description: v.description || null, node_ids: [] });
+            toastOk('Concepto creado. Ahora asígnalo a uno o varios nodos.');
+            await refreshConceptViews();
+            const picked = await assignDialog(data);
+            if (picked && picked.length) { await http.patch(`/concepts/${data.id}`, { node_ids: picked }); toastOk('Asignación guardada.'); await refreshConceptViews(); }
+        } catch (err) { showError(err); }
+    });
+    let conceptSearchTimer = null;
+    $('#kgConceptSearch').addEventListener('input', () => { clearTimeout(conceptSearchTimer); conceptSearchTimer = setTimeout(renderAllConcepts, 250); });
+
+    // Nodo: asignar un concepto que ya existe
+    if (window.ConceptPicker) {
+        ConceptPicker.ensureSelect2().then((ok) => { if (ok) ConceptPicker.enhance($('#kgAssignConcept'), 'Asignar un concepto existente…'); });
+    }
+    $('#kgBtnAssign').addEventListener('click', async () => {
+        const conceptId = $('#kgAssignConcept').value;
+        if (!conceptId || !state.selectedNodeId) { showError({ message: 'Elige el concepto que quieres asignar a este nodo.' }); return; }
+        try { await http.put(`/nodes/${state.selectedNodeId}/concepts/${conceptId}`); toastOk('Concepto asignado al nodo.'); await refreshConceptViews(); } catch (err) { showError(err); }
     });
 
     $('#kgFilterNode').addEventListener('change', async (e) => {

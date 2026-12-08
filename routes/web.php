@@ -133,6 +133,10 @@ Route::middleware(['auth'])->group(function () {
             Route::delete('/nodes/{node}', 'destroyNode')->name('nodes.destroy');
             Route::post('/nodes/{node}/edges', 'storeEdge')->name('edges.store');
             Route::delete('/edges/{edge}', 'destroyEdge')->name('edges.destroy');
+            Route::get('/concepts', 'allConcepts')->name('concepts.all');
+            Route::post('/concepts', 'storeIndependentConcept')->name('concepts.create');
+            Route::put('/nodes/{node}/concepts/{concept}', 'assignConcept')->name('concepts.assign');
+            Route::delete('/nodes/{node}/concepts/{concept}', 'unassignConcept')->name('concepts.unassign');
             Route::get('/nodes/{node}/concepts', 'concepts')->name('concepts.index');
             Route::post('/nodes/{node}/concepts', 'storeConcept')->name('concepts.store');
             Route::patch('/concepts/{concept}', 'updateConcept')->name('concepts.update');

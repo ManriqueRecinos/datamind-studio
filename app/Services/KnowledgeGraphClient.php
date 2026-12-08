@@ -47,6 +47,7 @@ class KnowledgeGraphClient
                 'GET' => $req->get($url, $query),
                 'POST' => $req->post($url, $payload),
                 'PATCH' => $req->patch($url, $payload),
+                'PUT' => $req->put($url, $payload),
                 'DELETE' => $req->delete($url),
                 default => throw new \InvalidArgumentException("Método no soportado: {$method}"),
             };

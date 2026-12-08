@@ -33,6 +33,9 @@
                     <button type="button" class="kg-tab px-3 py-1.5 text-xs font-bold bg-datamind-primary text-white" data-tab="canvas">
                         <i class="fa-solid fa-diagram-project"></i> Nodos
                     </button>
+                    <button type="button" class="kg-tab px-3 py-1.5 text-xs font-bold text-slate-600 bg-white" data-tab="concepts">
+                        <i class="fa-solid fa-lightbulb"></i> Conceptos
+                    </button>
                     <button type="button" class="kg-tab px-3 py-1.5 text-xs font-bold text-slate-600 bg-white" data-tab="teachings">
                         <i class="fa-solid fa-book-open"></i> Enseñanzas
                     </button>
@@ -72,6 +75,19 @@
             </div>
 
             <!-- Listado de enseñanzas -->
+            <!-- Catálogo de conceptos (independientes de los nodos) -->
+            <div id="kgConceptsPane" class="hidden flex-1 overflow-auto custom-scrollbar p-4">
+                <div class="flex flex-wrap items-center gap-2 mb-3">
+                    <div class="relative">
+                        <i class="fa-solid fa-magnifying-glass absolute left-2 top-2.5 text-[11px] text-slate-400"></i>
+                        <input id="kgConceptSearch" type="text" placeholder="Buscar concepto…" class="pl-7 pr-2 py-1.5 border border-slate-200 text-xs w-64 bg-white">
+                    </div>
+                    <button type="button" id="kgBtnCatalogConcept" class="px-3 py-1.5 text-xs font-bold bg-datamind-primary text-white"><i class="fa-solid fa-plus"></i> Nuevo concepto</button>
+                    <p class="text-[11px] text-slate-500 flex-1 min-w-64"><i class="fa-solid fa-circle-info"></i> Los conceptos existen por sí solos y se asignan a uno o varios nodos. Su léxico es el mismo en todos los nodos donde estén.</p>
+                </div>
+                <div id="kgAllConcepts" class="grid grid-cols-1 xl:grid-cols-2 gap-3 items-start"></div>
+            </div>
+
             <div id="kgTeachingsPane" class="hidden flex-1 overflow-auto custom-scrollbar p-4">
                 <div class="flex flex-wrap items-end gap-2 mb-3">
                     <label class="text-[10px] font-bold text-slate-500 uppercase">Nodo
@@ -135,9 +151,13 @@
             <div class="p-4 space-y-3" id="kgConceptsSection">
                 <div class="flex items-center justify-between">
                     <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Conceptos</span>
-                    <button type="button" id="kgBtnNewConcept" class="text-xs font-bold text-datamind-primary"><i class="fa-solid fa-plus"></i> Concepto</button>
+                    <button type="button" id="kgBtnNewConcept" class="text-xs font-bold text-datamind-primary"><i class="fa-solid fa-plus"></i> Crear y asignar</button>
                 </div>
-                <div id="kgConceptList" class="space-y-2"></div>
+                <div class="flex items-center gap-1.5">
+                    <div class="flex-1 min-w-0"><select id="kgAssignConcept" class="w-full"></select></div>
+                    <button type="button" id="kgBtnAssign" class="px-2.5 py-1.5 text-xs font-bold border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 whitespace-nowrap">Asignar</button>
+                </div>
+                <div id="kgConceptList" class="space-y-2" data-mode="node"></div>
             </div>
         </aside>
     </main>
