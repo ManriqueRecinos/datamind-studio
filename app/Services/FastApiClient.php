@@ -99,6 +99,10 @@ class FastApiClient
         ]);
 
         return response()->stream(function () use ($client, $prompt, $sessionId, $connectionId, $userId, $retryMessageId, $attachmentIds) {
+            if (function_exists('set_time_limit')) {
+                @set_time_limit(300);
+            }
+            @ini_set('max_execution_time', '300');
             // Deshabilitar buffers de salida PHP
             while (ob_get_level() > 0) {
                 ob_end_flush();
@@ -477,7 +481,7 @@ class FastApiClient
     public function vectorizeTables(string $connectionId, array $tables): array
     {
         $response = Http::withToken($this->apiKey)
-            ->timeout(180)
+            ->timeout(600)
             ->post("{$this->baseUrl}/connections/{$connectionId}/vectorize", [
                 'tables' => array_values($tables),
             ]);
@@ -564,7 +568,7 @@ class FastApiClient
     {
         try {
             $response = Http::withToken($this->apiKey)
-                ->timeout(120)
+                ->timeout(600)
                 ->post("{$this->baseUrl}/knowledge/ingest", $payload);
 
             if ($response->successful()) {

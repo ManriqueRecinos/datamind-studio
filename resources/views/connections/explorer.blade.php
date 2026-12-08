@@ -144,6 +144,12 @@
                 </div>
 
                 <div class="relative w-full sm:w-64">
+                    <button type="button" id="btnTabMap" class="text-xs font-semibold px-2.5 py-0.5 bg-white text-slate-700 border border-slate-200 hover:bg-slate-100 rounded-none cursor-pointer">
+                        <i class="fa-solid fa-diagram-project mr-1 text-emerald-600"></i> Mapa de relaciones
+                    </button>
+                    <button type="button" id="btnTabHealth" class="text-xs font-semibold px-2.5 py-0.5 bg-white text-slate-700 border border-slate-200 hover:bg-slate-100 rounded-none cursor-pointer">
+                        <i class="fa-solid fa-stethoscope mr-1 text-rose-500"></i> Salud
+                    </button>
                     <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-2 text-xs text-slate-400"></i>
                     <input type="text" id="tableSearchInput" placeholder="Buscar por nombre de tabla..."
                         class="w-full pl-7 pr-2.5 py-1 border border-slate-200 bg-white text-xs text-slate-800 rounded-none focus:outline-hidden">
@@ -199,6 +205,8 @@
             </div>
 
             <!-- Barra Inferior Fija de Acciones -->
+
+                @include('connections.partials.schema-map')
             <div id="explorerBottomBar" class="px-4 py-2 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3 shrink-0">
                 <div class="flex items-center gap-2 text-xs">
                     <span class="text-slate-500 font-medium">Seleccionadas:</span>
@@ -352,6 +360,7 @@
         <script src="{{ asset('js/table_picker.js') }}"></script>
         <script src="{{ asset('js/relation_selectors.js') }}"></script>
         <script src="{{ asset('js/training_manager.js') }}"></script>
+        <script src="{{ asset('js/schema_graph.js') }}"></script>
     </x-slot:scripts>
 
     @include('settings.partials.settings-spa-nav')

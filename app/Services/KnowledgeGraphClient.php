@@ -18,9 +18,15 @@ class KnowledgeGraphClient
 
     public function __construct()
     {
-        $this->baseUrl = rtrim(config('services.fastapi.url', 'http://127.0.0.1:8000/api/v1'), '/') . '/knowledge-graph';
+        $this->baseUrl = rtrim(config('services.fastapi.url', 'http://127.0.0.1:8000/api/v1'), '/') . $this->resourcePath();
         $this->apiKey = (string) config('services.fastapi.key', '');
         $this->timeout = (int) config('services.fastapi.timeout', 120);
+    }
+
+    /** Ruta del recurso en FastAPI; las subclases (p. ej. SchemaGraphClient) la reemplazan. */
+    protected function resourcePath(): string
+    {
+        return '/knowledge-graph';
     }
 
     /**

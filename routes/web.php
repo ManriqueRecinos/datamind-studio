@@ -9,6 +9,7 @@ use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\TrainingController;
 use App\Http\Controllers\NeuralLabController;
 use App\Http\Controllers\KnowledgeGraphController;
+use App\Http\Controllers\SchemaGraphController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
@@ -69,6 +70,27 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/list', [DatabaseConnectionController::class, 'list'])->name('list');
         Route::get('/{connectionId}/schemas', [DatabaseConnectionController::class, 'schemas'])->name('schemas');
         Route::get('/{connectionId}/tables', [DatabaseConnectionController::class, 'tables'])->name('tables');
+
+        // Mapa de relaciones, catálogo y salud del esquema (spec 020): lectura para cualquier usuario autenticado
+        Route::prefix('/{connection}/schema')->name('schema.')->controller(SchemaGraphController::class)->group(function () {
+            Route::get('/objects', 'objects')->name('objects');
+            Route::get('/objects/{object}', 'object')->name('object');
+            Route::get('/graph', 'graph')->name('graph');
+            Route::get('/health', 'health')->name('health');
+            Route::get('/runs', 'runs')->name('runs');
+            Route::get('/runs/{run}', 'run')->name('run');
+
+            // Cambios y análisis (requieren connections.manage)
+            Route::middleware(['permission:connections.manage'])->group(function () {
+                Route::post('/analyze', 'analyze')->name('analyze');
+                Route::post('/runs/{run}/cancel', 'cancelRun')->name('runs.cancel');
+                Route::post('/vectorize', 'vectorize')->name('vectorize');
+                Route::patch('/objects/{object}', 'updateObject')->name('objects.update');
+                Route::post('/relations', 'storeRelation')->name('relations.store');
+                Route::patch('/relations/{relation}', 'updateRelation')->name('relations.update');
+                Route::patch('/findings/{finding}', 'updateFinding')->name('findings.update');
+            });
+        });
 
         // Mutaciones de BD (Requiere permiso connections.manage)
         Route::middleware(['permission:connections.manage'])->group(function () {
