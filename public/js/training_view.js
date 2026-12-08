@@ -521,6 +521,12 @@
                             'X-CSRF-TOKEN': csrfToken
                         },
                         body: JSON.stringify(payload)
+                    if (!payload.concept_id) {
+                        notify('warning', 'Elige el nodo y el concepto al que pertenece esta regla (puedes crearlos con «+ Nodo» y «+ Concepto»).', 'Falta el contexto');
+                        btnSaveTrainingRule.disabled = false;
+                        btnSaveTrainingRule.innerHTML = origHtml;
+                        return;
+                    }
                     });
                     const json = await res.json();
                     if (!res.ok || !json.success) {
@@ -658,6 +664,12 @@
                 btnSubmitIngest.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Vectorizando...';
                 if (ingestProgressBanner) ingestProgressBanner.classList.remove('hidden');
 
+                const ingestConceptEl = document.getElementById('ingestConceptSelect');
+                if (!ingestConceptEl || !ingestConceptEl.value) {
+                    notify('warning', 'Elige el nodo y el concepto al que pertenece este documento.', 'Falta el contexto');
+                    return;
+                }
+                formData.append('concept_id', ingestConceptEl.value);
                 try {
                     const response = await fetch('/training/ingest', {
                         method: 'POST',

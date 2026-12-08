@@ -159,6 +159,9 @@ class TrainingController extends Controller
         $uploadedFile = $request->file('file');
         $ext = strtolower($uploadedFile->getClientOriginalExtension());
         $origName = $uploadedFile->getClientOriginalName();
+            'concept_id' => 'required|string',
+        ], [
+            'concept_id.required' => 'Elige el nodo y el concepto al que pertenece este conocimiento.',
         $title = $request->input('title') ?: pathinfo($origName, PATHINFO_FILENAME);
         $department = $request->input('department') ?: 'Documentación Corporativa';
         $connectionId = $request->input('connection_id');
