@@ -110,13 +110,11 @@ class EcosystemSeeder extends Seeder
             ['ecosystem_id' => $vectorization->id, 'key' => 'db_connection_ops'],
             ['name' => 'Gestor de Conexiones', 'icon' => 'fa-plug-circle-bolt', 'order_num' => 1, 'is_active' => true]
         );
-        EcosystemInterface::updateOrCreate(
-            ['module_id' => $mDbConnect->id, 'name' => 'Nueva Conexión DB'],
-            ['icon' => 'fa-plus', 'route_or_action' => 'connections.index', 'action_type' => 'route', 'badge_label' => 'Test SQL', 'order_num' => 1]
-        );
+        // «Nueva Conexión DB» se quitó: se crea desde Bases Guardadas.
+        EcosystemInterface::where('module_id', $mDbConnect->id)->where('name', 'Nueva Conexión DB')->delete();
         EcosystemInterface::updateOrCreate(
             ['module_id' => $mDbConnect->id, 'name' => 'Bases Guardadas'],
-            ['icon' => 'fa-server', 'route_or_action' => 'connections.index', 'action_type' => 'route', 'badge_label' => null, 'order_num' => 2]
+            ['icon' => 'fa-server', 'route_or_action' => 'connections.index', 'action_type' => 'route', 'badge_label' => null, 'order_num' => 1]
         );
 
         $mTableExplorer = EcosystemModule::updateOrCreate(
@@ -135,7 +133,7 @@ class EcosystemSeeder extends Seeder
         );
         EcosystemInterface::updateOrCreate(
             ['module_id' => $mKnowledge->id, 'name' => 'Nodos y reglas'],
-            ['icon' => 'fa-diagram-project', 'route_or_action' => 'training.knowledge_graph.index', 'action_type' => 'route', 'badge_label' => 'Contexto', 'order_num' => 1]
+            ['icon' => 'fa-diagram-project', 'route_or_action' => 'training.knowledge_graph.index', 'action_type' => 'route', 'badge_label' => null, 'order_num' => 1]
         );
         EcosystemInterface::updateOrCreate(
             ['module_id' => $mKnowledge->id, 'name' => 'Diccionario de negocio'],
