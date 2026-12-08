@@ -198,5 +198,5 @@
         return api_;
     }
 
-    window.ConceptPicker = { init, all: () => pickers };
+    window.ConceptPicker = { init, all: () => pickers, ensureSelect2, enhance };
 })();

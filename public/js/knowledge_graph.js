@@ -234,11 +234,17 @@
         } catch (err) { showError(err); }
     }
 
+    // Select2 (selector con búsqueda) cuando está cargado; si no, queda el <select> normal
+    function refreshPicker(select) {
+        if (window.jQuery && jQuery.fn.select2 && jQuery(select).hasClass('select2-hidden-accessible')) jQuery(select).trigger('change.select2');
+    }
+
     function fillNodeSelect(select, withAll) {
         const current = select.value;
         select.innerHTML = (withAll ? '<option value="">Todos</option>' : '<option value="">— Selecciona un nodo —</option>') +
             state.nodes.map((n) => `<option value="${n.id}">${esc(n.name)}</option>`).join('');
         if ([...select.options].some((o) => o.value === current)) select.value = current;
+        refreshPicker(select);
     }
 
     async function fillConceptSelect(select, nodeId, withAll) {
@@ -247,6 +253,7 @@
         try {
             const { data } = await http.get(`/nodes/${nodeId}/concepts`);
             select.innerHTML += data.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+            refreshPicker(select);
             return data;
         } catch (err) { showError(err); return []; }
     }
@@ -395,6 +402,7 @@
         $$('.kg-type').forEach((b) => { b.disabled = !!existing; b.classList.toggle('opacity-50', !!existing && b.dataset.type !== existing.teaching_type); });
         teachForm.elements.node_id.disabled = !!existing;
         teachForm.elements.concept_id.disabled = !!existing;
+        if (window.jQuery) { jQuery(teachForm.elements.node_id).prop('disabled', !!existing); jQuery(teachForm.elements.concept_id).prop('disabled', !!existing); }
         teachForm.elements.activate.closest('label').classList.toggle('hidden', !!existing);
 
         if (existing) {
@@ -584,7 +592,54 @@
     $$('.kg-close-teach').forEach((b) => b.addEventListener('click', () => teachModal.classList.add('hidden')));
     $$('.kg-type').forEach((b) => b.addEventListener('click', () => setTeachType(b.dataset.type)));
     teachForm.addEventListener('submit', submitTeaching);
-    teachForm.elements.node_id.addEventListener('change', (e) => fillConceptSelect(teachForm.elements.concept_id, e.target.value, false));
+    const onModalNodeChange = (e) => fillConceptSelect(teachForm.elements.concept_id, e.target.value, false);
+    teachForm.elements.node_id.addEventListener('change', onModalNodeChange);
+
+    // Nodo y Concepto como selectores con búsqueda (Select2 local)
+    if (window.ConceptPicker) {
+        ConceptPicker.ensureSelect2().then((ok) => {
+            if (!ok) return;
+            ConceptPicker.enhance(teachForm.elements.node_id, 'Selecciona un nodo…');
+            ConceptPicker.enhance(teachForm.elements.concept_id, 'Selecciona un concepto…');
+            teachForm.elements.node_id.removeEventListener('change', onModalNodeChange);
+            jQuery(teachForm.elements.node_id).on('change', onModalNodeChange);   // Select2 emite el evento por jQuery
+        });
+    }
+
+    // Crear nodo / concepto sin salir del formulario de enseñanza
+    $('#kgBtnModalNode').addEventListener('click', async () => {
+        const v = await prompt2('Nuevo nodo', [
+            { name: 'name', label: 'Nombre', placeholder: 'Producción', required: true },
+            { name: 'description', label: 'Descripción', textarea: true },
+        ]);
+        if (!v) return;
+        try {
+            const { data } = await http.post('/nodes', { name: v.name, description: v.description || null, allowed_tables: [] });
+            toastOk('Nodo creado.');
+            await loadGraph();
+            fillNodeSelect(teachForm.elements.node_id, false);
+            teachForm.elements.node_id.value = data.id;
+            refreshPicker(teachForm.elements.node_id);
+            await fillConceptSelect(teachForm.elements.concept_id, data.id, false);
+        } catch (err) { showError(err); }
+    });
+    $('#kgBtnModalConcept').addEventListener('click', async () => {
+        const nodeId = teachForm.elements.node_id.value;
+        if (!nodeId) { showError({ message: 'Primero elige (o crea) el nodo al que pertenecerá el concepto.' }); return; }
+        const v = await prompt2('Nuevo concepto', [
+            { name: 'name', label: 'Nombre', placeholder: 'Movimiento por OP', required: true },
+            { name: 'description', label: 'Descripción', textarea: true },
+        ]);
+        if (!v) return;
+        try {
+            const { data } = await http.post(`/nodes/${nodeId}/concepts`, { name: v.name, description: v.description || null });
+            toastOk('Concepto creado.');
+            await fillConceptSelect(teachForm.elements.concept_id, nodeId, false);
+            teachForm.elements.concept_id.value = data.id;
+            refreshPicker(teachForm.elements.concept_id);
+            loadGraph();
+        } catch (err) { showError(err); }
+    });
     teachForm.addEventListener('click', (e) => {
         const add = e.target.closest('.kg-add-row');
         if (add) addRow(add.dataset.target);

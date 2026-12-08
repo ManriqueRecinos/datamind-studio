@@ -154,12 +154,20 @@
             <form id="kgTeachForm" class="flex-1 overflow-y-auto custom-scrollbar p-5 space-y-4">
                 <input type="hidden" name="edit_id"><input type="hidden" name="edit_type">
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <label class="text-[10px] font-bold text-slate-500 uppercase">Nodo *
-                        <select name="node_id" required class="mt-1 w-full text-xs p-2 border border-slate-200"></select>
-                    </label>
-                    <label class="text-[10px] font-bold text-slate-500 uppercase">Concepto *
-                        <select name="concept_id" required class="mt-1 w-full text-xs p-2 border border-slate-200"></select>
-                    </label>
+                    <div>
+                        <label class="text-[10px] font-bold text-slate-500 uppercase">Nodo *</label>
+                        <div class="flex items-center gap-2 mt-1">
+                            <div class="flex-1 min-w-0"><select name="node_id" required class="w-full"></select></div>
+                            <button type="button" id="kgBtnModalNode" title="Crear nodo" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-slate-800 whitespace-nowrap"><i class="fa-solid fa-plus text-datamind-primary"></i> Nodo</button>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="text-[10px] font-bold text-slate-500 uppercase">Concepto *</label>
+                        <div class="flex items-center gap-2 mt-1">
+                            <div class="flex-1 min-w-0"><select name="concept_id" required class="w-full"></select></div>
+                            <button type="button" id="kgBtnModalConcept" title="Crear concepto en el nodo elegido" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-slate-800 whitespace-nowrap"><i class="fa-solid fa-plus text-datamind-primary"></i> Concepto</button>
+                        </div>
+                    </div>
                 </div>
                 <div>
                     <p class="text-[10px] font-bold text-slate-500 uppercase mb-1.5">Tipo de enseñanza:</p>
@@ -263,6 +271,7 @@
     </div>
 
     <x-slot:scripts>
+        <script src="{{ asset('js/concept_picker.js') }}"></script>
         <script src="{{ asset('js/knowledge_graph.js') }}"></script>
     </x-slot:scripts>
 </x-app-layout>
