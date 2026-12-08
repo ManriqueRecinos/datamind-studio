@@ -51,6 +51,7 @@
         return err?.response?.data?.message || err?.response?.data?.detail || err?.message || 'Error inesperado.';
     }
     function toastOk(msg) { (window.toastr ? toastr.success(msg) : console.log(msg)); }
+    function toastErr(msg) { (window.toastr ? toastr.warning(msg) : console.warn(msg)); }
     function showError(err) {
         if (window.Swal) Swal.fire({ icon: 'error', title: 'No se pudo completar', text: errMsg(err) });
         else alert(errMsg(err));
@@ -400,7 +401,8 @@
 
     async function openTeachModal(existing) {
         teachForm.reset();
-        ['kgJoins', 'kgCodes', 'kgVars'].forEach((id) => { document.getElementById(id).innerHTML = ''; });
+        ['kgJoins', 'kgCodes', 'kgVars', 'kgAliases'].forEach((id) => { document.getElementById(id).innerHTML = ''; });
+        state.pendingAliases = {};
         fillNodeSelect(teachForm.elements.node_id, false);
         teachForm.elements.edit_id.value = existing ? existing.id : '';
         teachForm.elements.edit_type.value = existing ? existing.teaching_type : '';
@@ -430,6 +432,7 @@
 
     // ---- Tablas de cada regla: selector con búsqueda (Select2 con etiquetas) alimentado por el catálogo del esquema ----
     const tableOptionsCache = new Map();
+    const objectsCache = new Map();   // connection_id → objetos del catálogo (id, nombre, vectorizada)
 
     function tableSelects() { return $$('.kg-tables', teachForm); }
     function getTables(select) { return Array.from(select.selectedOptions).map((o) => o.value.trim()).filter(Boolean); }
@@ -453,15 +456,23 @@
                 try {
                     const { data } = await axios.get(`/connections/${cid}/schema/objects`, { params: { type: 'table', limit: 2000 } });
                     tableOptionsCache.set(cid, data.map((o) => o.object_name));
-                } catch (e) { tableOptionsCache.set(cid, []); }   // base sin analizar: se pueden escribir a mano
+                    objectsCache.set(cid, data);
+                } catch (e) { tableOptionsCache.set(cid, []); objectsCache.set(cid, []); }   // base sin analizar: se pueden escribir a mano
             }
             names = tableOptionsCache.get(cid);
         }
+        state.connId = cid;
+        const vectorized = ((cid && objectsCache.get(cid)) || []).filter((o) => o.vectorized).map((o) => o.object_name);
         tableSelects().forEach((sel) => {
             const chosen = getTables(sel);
-            sel.innerHTML = [...new Set([...names, ...chosen])].map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
+            const pool = sel.classList.contains('kg-vec-only') ? vectorized : names;
+            sel.innerHTML = [...new Set([...pool, ...chosen])].map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
             setTables(sel, chosen);
         });
+        const hint = $('#kgTablesHint');
+        if (hint) hint.textContent = vectorized.length ? '' : (names.length
+            ? 'Ninguna tabla está vectorizada todavía: vectoriza el esquema en «Esquemas y Tablas» para poder elegirlas.'
+            : 'No hay esquema analizado para este nodo: analiza la base en «Esquemas y Tablas».');
     }
 
     if (window.ConceptPicker) {
@@ -469,11 +480,202 @@
             if (!ok) return;
             tableSelects().forEach((sel) => {
                 jQuery(sel).select2({
-                    width: '100%', multiple: true, tags: true, placeholder: sel.dataset.placeholder || 'Tablas…',
-                    language: { noResults: () => 'Escribe el nombre de la tabla y pulsa Enter', searching: () => 'Buscando…' },
+                    width: '100%', multiple: true, tags: !sel.classList.contains('kg-vec-only'), placeholder: sel.dataset.placeholder || 'Tablas…',
+                    language: { noResults: () => (sel.classList.contains('kg-vec-only') ? 'No hay tablas vectorizadas con ese nombre' : 'Escribe el nombre de la tabla y pulsa Enter'), searching: () => 'Buscando…' },
                 });
+                if (sel.classList.contains('kg-vec-only')) jQuery(sel).on('change', onCompositeTablesChange);
             });
         });
+    }
+
+    // ======================= Consulta compuesta: tablas con alias y joins con tipo y columnas =======================
+    const columnsCache = new Map();   // "conn|tabla" → { columns: [...], relations: [...] }
+    const JOIN_TYPES = [['INNER', 'INNER JOIN (solo coincidencias)'], ['LEFT', 'LEFT JOIN (todo lo de la izquierda)'], ['RIGHT', 'RIGHT JOIN (todo lo de la derecha)'], ['FULL', 'FULL JOIN (todo de ambas)']];
+
+    function defaultAlias(table, taken) {
+        let base = table.split('_').filter(Boolean).map((w) => w[0]).join('').toLowerCase() || table.slice(0, 2).toLowerCase();
+        if (/^\d/.test(base)) base = 't' + base;
+        let alias = base, n = 2;
+        while (taken.has(alias)) alias = base + n++;
+        return alias;
+    }
+
+    function readAliases() {
+        const map = {};
+        $$('#kgAliases [data-alias-for]').forEach((i) => { const v = i.value.trim(); if (v) map[i.dataset.aliasFor] = v; });
+        return map;
+    }
+
+    function renderAliases() {
+        const box = $('#kgAliases');
+        const tables = getTables(teachForm.elements.tables);
+        const current = { ...(state.pendingAliases || {}), ...readAliases() };
+        const taken = new Set();
+        box.innerHTML = tables.map((t) => {
+            let a = current[t];
+            if (!a || taken.has(a)) a = defaultAlias(t, taken);
+            taken.add(a);
+            return `<label class="flex items-center gap-2 text-xs border border-slate-200 bg-white px-2 py-1"><i class="fa-solid fa-table text-slate-400"></i>
+                <span class="flex-1 truncate font-semibold text-slate-700" title="${esc(t)}">${esc(t)}</span>
+                <span class="text-[10px] text-slate-400">alias</span>
+                <input data-alias-for="${esc(t)}" value="${esc(a)}" maxlength="20" class="w-16 text-xs p-1 border border-slate-200 font-mono"></label>`;
+        }).join('');
+        state.pendingAliases = {};
+        refreshJoinTableOptions();
+    }
+
+    function onCompositeTablesChange() { renderAliases(); }
+
+    async function tableInfo(table) {
+        const cid = state.connId;
+        const key = `${cid}|${table}`;
+        if (columnsCache.has(key)) return columnsCache.get(key);
+        let info = { columns: [], relations: [] };
+        const obj = ((cid && objectsCache.get(cid)) || []).find((o) => o.object_name === table);
+        if (obj) {
+            try {
+                const { data } = await axios.get(`/connections/${cid}/schema/objects/${obj.id}`);
+                info = { columns: data.columns || [], pk: data.primary_key || [], relations: [...(data.relations_out || []), ...(data.relations_in || [])] };
+            } catch (e) { /* sin detalle: las columnas quedan vacías */ }
+        }
+        columnsCache.set(key, info);
+        return info;
+    }
+
+    const tableLabel = (t) => { const a = readAliases()[t]; return a ? `${t} (${a})` : t; };
+
+    function refreshJoinTableOptions() {
+        const tables = getTables(teachForm.elements.tables);
+        $$('#kgJoins .kg-join').forEach((row) => {
+            ['left', 'right'].forEach((side) => {
+                const sel = $(`[data-key="${side}"]`, row);
+                const keep = sel.value;
+                sel.innerHTML = '<option value="">Tabla…</option>' + tables.map((t) => `<option value="${esc(t)}">${esc(tableLabel(t))}</option>`).join('');
+                if (tables.includes(keep)) sel.value = keep;
+            });
+        });
+    }
+
+    async function fillColumns(row, side, preset) {
+        const table = $(`[data-key="${side}"]`, row).value;
+        const sel = $(`[data-key="${side}_column"]`, row);
+        if (!table) { sel.innerHTML = '<option value="">Columna…</option>'; return; }
+        const info = await tableInfo(table);
+        const pk = new Set(info.pk || []);
+        sel.innerHTML = '<option value="">Columna…</option>' + info.columns.map((c) => {
+            const name = c.name || c.column_name;
+            return `<option value="${esc(name)}">${esc(name)}${pk.has(name) ? ' (PK)' : ''}</option>`;
+        }).join('');
+        if (preset) sel.value = preset;
+        if (sel.value !== (preset || '') && preset) sel.add(new Option(preset, preset, true, true));   // columna escrita antes y ya sin catálogo
+    }
+
+    // Si el catálogo ya conoce una relación entre las dos tablas, propone sus columnas
+    async function suggestJoinColumns(row) {
+        const left = $('[data-key="left"]', row).value, right = $('[data-key="right"]', row).value;
+        if (!left || !right) return;
+        await Promise.all([fillColumns(row, 'left'), fillColumns(row, 'right')]);
+        const info = await tableInfo(left);
+        const rel = (info.relations || []).find((r) => (r.source_name === left && r.target_name === right) || (r.source_name === right && r.target_name === left));
+        if (rel && rel.source_columns?.length && rel.target_columns?.length) {
+            const [lc, rc] = rel.source_name === left ? [rel.source_columns[0], rel.target_columns[0]] : [rel.target_columns[0], rel.source_columns[0]];
+            $('[data-key="left_column"]', row).value = lc;
+            $('[data-key="right_column"]', row).value = rc;
+            row.querySelector('.kg-join-hint').textContent = 'Columnas sugeridas por la relación detectada en el esquema.';
+        }
+    }
+
+    function addJoinRow(values = {}) {
+        const row = document.createElement('div');
+        row.className = 'kg-row kg-join border border-slate-200 bg-white p-2 space-y-1';
+        const selCls = 'text-xs p-1.5 border border-slate-200 bg-white min-w-0';
+        row.innerHTML = `
+            <div class="grid grid-cols-12 gap-1.5 items-center">
+                <select data-key="type" class="${selCls} col-span-3">${JOIN_TYPES.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>
+                <select data-key="left" class="${selCls} col-span-4"></select>
+                <select data-key="right" class="${selCls} col-span-4"></select>
+                <button type="button" class="kg-del-row col-span-1 text-rose-500"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="grid grid-cols-12 gap-1.5 items-center">
+                <span class="col-span-3 text-[10px] font-bold text-slate-500 uppercase">ON (llave)</span>
+                <select data-key="left_column" class="${selCls} col-span-4"><option value="">Columna…</option></select>
+                <select data-key="right_column" class="${selCls} col-span-4"><option value="">Columna…</option></select>
+                <span class="col-span-1 text-center text-slate-400">=</span>
+            </div>
+            <p class="kg-join-hint text-[10px] text-slate-400"></p>`;
+        $('#kgJoins').appendChild(row);
+        refreshJoinTableOptions();
+        if (values.type) $('[data-key="type"]', row).value = String(values.type).toUpperCase();
+        if (values.left) $('[data-key="left"]', row).value = values.left;
+        if (values.right) $('[data-key="right"]', row).value = values.right;
+        if (values.left) fillColumns(row, 'left', values.left_column);
+        if (values.right) fillColumns(row, 'right', values.right_column);
+        ['left', 'right'].forEach((side) => $(`[data-key="${side}"]`, row).addEventListener('change', () => {
+            row.querySelector('.kg-join-hint').textContent = '';
+            if ($('[data-key="left"]', row).value && $('[data-key="right"]', row).value) suggestJoinColumns(row); else fillColumns(row, side);
+        }));
+        return row;
+    }
+
+    function readJoins() {
+        const alias = readAliases();
+        return $$('#kgJoins .kg-join').map((row) => {
+            const v = (k) => $(`[data-key="${k}"]`, row).value;
+            const la = alias[v('left')], ra = alias[v('right')];
+            const j = { type: v('type') || 'INNER', left: v('left'), right: v('right'), left_column: v('left_column'), right_column: v('right_column') };
+            if (la) j.left_alias = la;
+            if (ra) j.right_alias = ra;
+            j.on = j.left_column && j.right_column ? `${la || j.left}.${j.left_column} = ${ra || j.right}.${j.right_column}` : '';
+            return j;
+        }).filter((j) => j.left || j.right || j.left_column || j.right_column);
+    }
+
+    const humanize = (t) => String(t).replace(/_/g, ' ');
+
+    function suggestComposite() {
+        const f = teachForm.elements;
+        const tables = getTables(f.tables);
+        if (!tables.length) { toastErr('Primero elige al menos una tabla.'); return; }
+        const joins = readJoins().filter((j) => j.left && j.right);
+        const main = tables[0], others = [...new Set(joins.map((j) => j.right).filter((t) => t !== main))];
+        const rest = (others.length ? others : tables.slice(1));
+        const names = [main, ...rest].map(humanize);
+        const nodeName = (state.nodes.find((n) => n.id === f.node_id.value) || {}).name || '';
+        const lowerKind = { INNER: 'solo las coincidencias', LEFT: `todo lo de ${humanize(main)}, con o sin coincidencia`, RIGHT: 'todo lo de la tabla destino', FULL: 'todo de ambas tablas' };
+        if (!f.title.value.trim()) f.title.value = rest.length ? `${humanize(main)} con ${rest.map(humanize).join(' y ')}` : `Consulta de ${humanize(main)}`;
+        if (!f.description.value.trim()) {
+            const how = joins.length ? ' Une ' + joins.map((j) => `${tableLabel(j.left)} con ${tableLabel(j.right)} por ${j.left_column || '…'} = ${j.right_column || '…'} (${lowerKind[j.type] || j.type})`).join('; ') + '.' : '';
+            f.description.value = `Consulta que combina ${names.join(', ')}${nodeName ? ` del nodo ${nodeName}` : ''}.${how}`;
+        }
+        if (!f.question_examples.value.trim()) {
+            const q = rest.length
+                ? [`¿Qué ${names[0]} tienen su ${names[1]}?`, `Dame el detalle de ${names[0]} junto con ${names.slice(1).join(' y ')}`, `¿Cuántos ${names[0]} hay por cada ${names[1]}?`]
+                : [`Dame el detalle de ${names[0]}`, `¿Cuántos registros hay en ${names[0]}?`];
+            f.question_examples.value = q.join('\n');
+        }
+        toastOk('Sugerencias aplicadas a los campos vacíos; edítalas a tu gusto.');
+    }
+
+    function generateCompositeSql() {
+        const f = teachForm.elements;
+        const tables = getTables(f.tables);
+        if (!tables.length) { toastErr('Primero elige al menos una tabla.'); return; }
+        const alias = readAliases();
+        const joins = readJoins().filter((j) => j.left && j.right && j.on);
+        const from = tables[0];
+        const ref = (t) => (alias[t] ? `${t} ${alias[t]}` : t);
+        const seen = new Set([from]);
+        let sql = `SELECT ${alias[from] ? alias[from] + '.*' : '*'}`;
+        const parts = [];
+        joins.forEach((j) => {
+            const target = seen.has(j.right) && !seen.has(j.left) ? j.left : j.right;
+            seen.add(j.left); seen.add(j.right);
+            parts.push(`${j.type} JOIN ${ref(target)} ON ${j.on}`);
+        });
+        sql += `\nFROM ${ref(from)}` + (parts.length ? '\n' + parts.join('\n') : '');
+        if (f.filters.value.trim()) sql += `\n-- Filtros: ${f.filters.value.trim().replace(/\n/g, ' ')}`;
+        f.sql_template.value = sql;
+        toastOk('SQL base generado.');
     }
 
     function fillPayload(type, p) {
@@ -481,7 +683,9 @@
         if (type === 'composite_query') {
             f.question_examples.value = (p.question_examples || []).join('\n');
             setTables(f.tables, p.tables || []);
-            (p.joins || []).forEach((j) => addRow('kgJoins', j));
+            state.pendingAliases = p.aliases || {};
+            renderAliases();
+            (p.joins || []).forEach((j) => addJoinRow(j));
             f.filters.value = p.filters || '';
             f.sql_template.value = p.sql_template || '';
         } else if (type === 'code_state') {
@@ -509,7 +713,8 @@
             return {
                 question_examples: lines(f.question_examples.value),
                 tables: getTables(f.tables),
-                joins: readRows('kgJoins'),
+                aliases: readAliases(),
+                joins: readJoins(),
                 filters: f.filters.value.trim() || null,
                 sql_template: f.sql_template.value.trim() || null,
             };
@@ -532,7 +737,8 @@
 
     function validatePayload(type, p) {
         if (type === 'composite_query' && !p.tables.length) return 'Indica al menos una tabla.';
-        if (type === 'composite_query' && p.joins.some((j) => !j.left || !j.right || !j.on)) return 'Cada join necesita tabla izquierda, derecha y condición.';
+        if (type === 'composite_query' && p.joins.some((j) => !j.left || !j.right || !j.left_column || !j.right_column)) return 'Cada join necesita tabla origen, tabla destino y la columna de cada una.';
+        if (type === 'composite_query' && p.joins.some((j) => j.left === j.right && j.left_alias === j.right_alias)) return 'Un join no puede unir una tabla consigo misma sin dos alias distintos.';
         if (type === 'code_state' && (!p.table_name || !p.column_name)) return 'Indica la tabla y la columna.';
         if (type === 'code_state' && (!p.values.length || p.values.some((v) => !v.code || !v.label))) return 'Cada valor necesita código y etiqueta.';
         if (type === 'sql_example' && (!p.question || !p.sql)) return 'Indica la pregunta y el SQL.';
@@ -671,6 +877,9 @@
         } catch (err) { showError(err); }
     });
     teachForm.addEventListener('click', (e) => {
+        if (e.target.closest('#kgAddJoin')) { addJoinRow(); return; }
+        if (e.target.closest('#kgSuggest')) { suggestComposite(); return; }
+        if (e.target.closest('#kgGenSql')) { generateCompositeSql(); return; }
         const add = e.target.closest('.kg-add-row');
         if (add) addRow(add.dataset.target);
         const del = e.target.closest('.kg-del-row');

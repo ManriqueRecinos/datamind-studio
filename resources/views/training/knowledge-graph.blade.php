@@ -170,24 +170,32 @@
 
                 <!-- Consulta Compuesta -->
                 <div class="kg-type-form hidden space-y-3" data-form="composite_query">
-                    <label class="block text-[10px] font-bold text-slate-500 uppercase">Preguntas de ejemplo (una por línea)
-                        <textarea name="question_examples" rows="2" class="mt-1 w-full text-xs p-2 border border-slate-200" placeholder="¿Dónde está la OP OTS-150423?"></textarea>
-                    </label>
+                    <div class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 px-3 py-2">
+                        <p class="text-[11px] text-slate-600"><i class="fa-solid fa-lightbulb text-amber-500"></i> Elige las tablas y los joins; luego te propongo título, descripción y preguntas (solo rellena lo que esté vacío).</p>
+                        <button type="button" id="kgSuggest" class="shrink-0 px-2.5 py-1 text-xs font-bold border border-slate-300 bg-white hover:bg-slate-100"><i class="fa-solid fa-wand-magic-sparkles text-datamind-primary"></i> Sugerir título, descripción y preguntas</button>
+                    </div>
                     <div>
-                        <label class="block text-[10px] font-bold text-slate-500 uppercase">Tablas involucradas *</label>
-                        <select name="tables" multiple class="kg-tables w-full" data-placeholder="Elige o escribe las tablas…"></select>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase">Tablas involucradas * <span class="normal-case font-normal">(solo tablas vectorizadas)</span></label>
+                        <select name="tables" multiple class="kg-tables kg-vec-only w-full" data-placeholder="Elige las tablas vectorizadas…"></select>
+                        <p id="kgTablesHint" class="mt-1 text-[10px] text-amber-700"></p>
+                        <div id="kgAliases" class="mt-1.5 grid grid-cols-1 md:grid-cols-2 gap-1.5"></div>
                     </div>
                     <div>
                         <div class="flex items-center justify-between">
-                            <span class="text-[10px] font-bold text-slate-500 uppercase">Joins</span>
-                            <button type="button" class="kg-add-row text-xs font-bold text-datamind-primary" data-target="kgJoins"><i class="fa-solid fa-plus"></i> Join</button>
+                            <span class="text-[10px] font-bold text-slate-500 uppercase">Joins <span class="normal-case font-normal">(tipo · tabla origen · columna = tabla destino · columna)</span></span>
+                            <button type="button" id="kgAddJoin" class="text-xs font-bold text-datamind-primary"><i class="fa-solid fa-plus"></i> Join</button>
                         </div>
-                        <div id="kgJoins" class="space-y-1.5 mt-1" data-cols="left:Tabla izquierda,right:Tabla derecha,on:Condición ON"></div>
+                        <div id="kgJoins" class="space-y-1.5 mt-1"></div>
                     </div>
+                    <label class="block text-[10px] font-bold text-slate-500 uppercase">Preguntas de ejemplo (una por línea)
+                        <span class="normal-case font-normal text-slate-400">— son solo ejemplos para que la IA reconozca preguntas parecidas; los usuarios no tienen que escribirlas así.</span>
+                        <textarea name="question_examples" rows="3" class="mt-1 w-full text-xs p-2 border border-slate-200" placeholder="¿Qué puertas derechas tienen su puerta izquierda?"></textarea>
+                    </label>
                     <label class="block text-[10px] font-bold text-slate-500 uppercase">Filtros / reglas
                         <textarea name="filters" rows="2" class="mt-1 w-full text-xs p-2 border border-slate-200"></textarea>
                     </label>
                     <label class="block text-[10px] font-bold text-slate-500 uppercase">SQL base (opcional, solo SELECT)
+                        <button type="button" id="kgGenSql" class="ml-2 normal-case font-bold text-datamind-primary"><i class="fa-solid fa-gears"></i> Generar desde tablas y joins</button>
                         <textarea name="sql_template" rows="4" class="mt-1 w-full text-xs p-2 border border-slate-200 font-mono"></textarea>
                     </label>
                 </div>
