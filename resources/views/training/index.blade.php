@@ -128,23 +128,15 @@
                         <div class="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden custom-scrollbar p-5">
                         <form id="formTrainKnowledgeView" onsubmit="return false;" class="space-y-3">
                         <div>
-                            <label class="block text-xs font-bold text-slate-700 mb-1">Concepto / Dominio</label>
-                            <div class="flex items-center gap-2">
-                                <div class="flex-1 min-w-0"><select id="trainingNodeSelect" class="w-full"><option value="">Cargando nodos…</option></select></div>
-                                <button type="button" id="btnCreateNode" title="Crear nodo" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-slate-800 rounded-none cursor-pointer whitespace-nowrap">
-                                    <i class="fa-solid fa-plus text-datamind-primary"></i> Nodo
-                                </button>
-                            </div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Nodo</label>
+                        <div class="flex items-center gap-2">
+                            <div class="flex-1 min-w-0"><select id="trainingNodeSelect" name="node_id" class="w-full"><option value="">Cargando nodos…</option></select></div>
+                            <button type="button" id="btnCreateNode" title="Crear nodo" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-slate-800 rounded-none cursor-pointer whitespace-nowrap">
+                                <i class="fa-solid fa-plus text-datamind-primary"></i> Nodo
+                            </button>
                         </div>
-                        <div>
-                            <label class="block text-xs font-bold text-slate-700 mb-1">Concepto</label>
-                            <div class="flex items-center gap-2">
-                                <div class="flex-1 min-w-0"><select id="trainingConceptSelect" name="concept_id" class="w-full"><option value="">Primero elige un nodo…</option></select></div>
-                                <button type="button" id="btnOpenConceptModal" title="Crear concepto en el nodo elegido" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-slate-800 rounded-none cursor-pointer whitespace-nowrap">
-                                    <i class="fa-solid fa-plus text-datamind-primary"></i> Concepto
-                                </button>
-                            </div>
-                        </div>
+                        <p class="mt-1 text-[10px] text-slate-400">Los conceptos y su léxico van en el <a href="{{ route('training.dictionary.index') }}" class="underline">Diccionario de negocio</a>.</p>
+                    </div>
                         <input type="hidden" id="trainCategoryInput" value="custom_relation">
 
                         <!-- Campos Asistidos para Unión JOIN -->
@@ -232,9 +224,9 @@
                         </span>
                         <div class="flex items-center gap-1 border border-slate-200 bg-white px-2 py-0.5 rounded-none text-xs">
                             <div class="flex items-center gap-1.5 bg-slate-100 px-2.5 py-1 border border-slate-200 mr-2">
-                                <span class="text-[10px] font-bold text-slate-500 uppercase">Concepto:</span>
+                                <span class="text-[10px] font-bold text-slate-500 uppercase">Nodo:</span>
                                 <select id="filterConceptSelect" class="bg-transparent border-0 text-xs font-bold text-slate-800 focus:outline-hidden cursor-pointer py-0.5">
-                                    <option value="all">Todos los Conceptos</option>
+                                    <option value="all">Todos los nodos</option>
                                 </select>
                             </div>
                             <span class="text-[10px] font-bold text-slate-500 uppercase">Categoría:</span>
@@ -332,16 +324,8 @@
             <form id="formIngestFile" class="p-4 space-y-3.5 text-xs">
                 @csrf
                 <div>
-                    <label class="block font-bold text-slate-700 mb-1">Título del Documento / Proceso</label>
-                <div class="grid grid-cols-2 gap-3">
-                    <div>
-                        <label class="block font-bold text-slate-700 mb-1">Nodo</label>
-                        <select id="ingestNodeSelect" class="w-full"><option value="">Cargando nodos…</option></select>
-                    </div>
-                    <div>
-                        <label class="block font-bold text-slate-700 mb-1">Concepto</label>
-                        <select id="ingestConceptSelect" name="concept_id" class="w-full"><option value="">Primero elige un nodo…</option></select>
-                    </div>
+                    <label class="block font-bold text-slate-700 mb-1">Nodo</label>
+                    <select id="ingestNodeSelect" name="node_id" class="w-full"><option value="">Cargando nodos…</option></select>
                 </div>
 
                     <input type="text" id="ingestTitleInput" placeholder="Ej: Manual de Procedimientos y Políticas de Inventario"
@@ -407,18 +391,18 @@
                     const filterSel = document.getElementById('filterConceptSelect');
                     if (!filterSel) return;
                     try {
-                        const res = await fetch('/training/concepts', { headers: { 'Accept': 'application/json' } });
+                        const res = await fetch('/training/knowledge-graph/graph', { headers: { 'Accept': 'application/json' } });
                         if (!res.ok) return;
-                        const list = await res.json();
-                        filterSel.innerHTML = '<option value="all">Todos los Conceptos</option>' +
-                            list.map(c => `<option value="${c.short_name}">${c.long_name}</option>`).join('');
+                        const graph = await res.json();
+                        filterSel.innerHTML = '<option value="all">Todos los nodos</option>' +
+                            (graph.nodes || []).map(n => `<option value="${n.name}">${n.name}</option>`).join('');
                     } catch (e) {}
                 }
 
                 document.addEventListener('DOMContentLoaded', () => {
                     loadConceptFilter();
-                    ConceptPicker.init({ node: '#trainingNodeSelect', concept: '#trainingConceptSelect', createNode: '#btnCreateNode', createConcept: '#btnOpenConceptModal' });
-                    ConceptPicker.init({ node: '#ingestNodeSelect', concept: '#ingestConceptSelect' });
+                    ConceptPicker.init({ node: '#trainingNodeSelect', createNode: '#btnCreateNode' });
+                    ConceptPicker.init({ node: '#ingestNodeSelect' });
                     function applyConceptFilter() {
                         const val = (document.getElementById('filterConceptSelect')?.value || 'all').toLowerCase();
                         document.querySelectorAll('.rule-card').forEach(card => {

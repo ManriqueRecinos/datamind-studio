@@ -53,25 +53,15 @@
         <form id="formTrainKnowledge" onsubmit="return false;" class="space-y-4 bg-white p-4 border border-slate-200 rounded-xl shadow-2xs">
             <input type="hidden" id="trainCategoryInput" value="custom_relation">
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                            <label class="block text-xs font-bold text-slate-700 mb-1">Nodo</label>
-                            <div class="flex items-center gap-2">
-                                <div class="flex-1 min-w-0"><select id="trainingNodeSelect" class="w-full"><option value="">Cargando nodos…</option></select></div>
-                                <button type="button" id="btnCreateNode" title="Crear nodo" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-slate-800 rounded-lg cursor-pointer whitespace-nowrap">
-                                    <i class="fa-solid fa-plus text-datamind-primary"></i> Nodo
-                                </button>
-                            </div>
+            <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Nodo</label>
+                        <div class="flex items-center gap-2">
+                            <div class="flex-1 min-w-0"><select id="trainingNodeSelect" name="node_id" class="w-full"><option value="">Cargando nodos…</option></select></div>
+                            <button type="button" id="btnCreateNode" title="Crear nodo" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-slate-800 rounded-lg cursor-pointer whitespace-nowrap">
+                                <i class="fa-solid fa-plus text-datamind-primary"></i> Nodo
+                            </button>
                         </div>
-                        <div>
-                            <label class="block text-xs font-bold text-slate-700 mb-1">Concepto</label>
-                            <div class="flex items-center gap-2">
-                                <div class="flex-1 min-w-0"><select id="trainingConceptSelect" name="concept_id" class="w-full"><option value="">Primero elige un nodo…</option></select></div>
-                                <button type="button" id="btnOpenConceptModal" title="Crear concepto en el nodo elegido" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-slate-800 rounded-lg cursor-pointer whitespace-nowrap">
-                                    <i class="fa-solid fa-plus text-datamind-primary"></i> Concepto
-                                </button>
-                            </div>
-                        </div>
+                        <p class="mt-1 text-[10px] text-slate-400">Los conceptos y su léxico van en el <a href="{{ route('training.dictionary.index') }}" class="underline">Diccionario de negocio</a>.</p>
                     </div>
 
             <!-- BLOQUE ASISTIDO 1: Relación entre Tablas (Simple y visual) -->
@@ -210,8 +200,8 @@
 
 <script src="{{ asset('js/concept_picker.js') }}?v={{ filemtime(public_path('js/concept_picker.js')) }}"></script>
 <script>
-    // Selectores buscables de Nodo y Concepto (spec 019) del formulario de enseñanza
+    // Selector buscable de Nodo del formulario de enseñanza
     document.addEventListener('DOMContentLoaded', () => {
-        ConceptPicker.init({ node: '#trainingNodeSelect', concept: '#trainingConceptSelect', createNode: '#btnCreateNode', createConcept: '#btnOpenConceptModal' });
+        ConceptPicker.init({ node: '#trainingNodeSelect', createNode: '#btnCreateNode' });
     });
 </script>

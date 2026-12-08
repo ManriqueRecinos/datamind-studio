@@ -154,17 +154,18 @@ class TrainingController extends Controller
             'title' => 'nullable|string|max:255',
             'department' => 'nullable|string|max:100',
             'connection_id' => 'nullable|string',
+            'node_id' => 'required|string',
+        ], [
+            'node_id.required' => 'Elige el nodo al que pertenece este conocimiento.',
         ]);
 
         $uploadedFile = $request->file('file');
         $ext = strtolower($uploadedFile->getClientOriginalExtension());
         $origName = $uploadedFile->getClientOriginalName();
-            'concept_id' => 'required|string',
-        ], [
-            'concept_id.required' => 'Elige el nodo y el concepto al que pertenece este conocimiento.',
         $title = $request->input('title') ?: pathinfo($origName, PATHINFO_FILENAME);
         $department = $request->input('department') ?: 'Documentación Corporativa';
         $connectionId = $request->input('connection_id');
+        $nodeId = $request->input('node_id');
 
         $extractedText = '';
 
@@ -219,6 +220,7 @@ class TrainingController extends Controller
                     'filename' => $origName,
                     'file_extension' => $ext,
                     'connection_id' => $connectionId,
+                    'node_id' => $nodeId,
                     'ingest_source' => 'web_ui_ingest',
                 ]
             ];

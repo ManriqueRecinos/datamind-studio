@@ -9,6 +9,7 @@ use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\TrainingController;
 use App\Http\Controllers\NeuralLabController;
 use App\Http\Controllers\KnowledgeGraphController;
+use App\Http\Controllers\BusinessDictionaryController;
 use App\Http\Controllers\SchemaGraphController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
@@ -133,12 +134,19 @@ Route::middleware(['auth'])->group(function () {
             Route::delete('/nodes/{node}', 'destroyNode')->name('nodes.destroy');
             Route::post('/nodes/{node}/edges', 'storeEdge')->name('edges.store');
             Route::delete('/edges/{edge}', 'destroyEdge')->name('edges.destroy');
-            Route::get('/concepts', 'allConcepts')->name('concepts.all');
-            Route::post('/concepts', 'storeIndependentConcept')->name('concepts.create');
-            Route::put('/nodes/{node}/concepts/{concept}', 'assignConcept')->name('concepts.assign');
-            Route::delete('/nodes/{node}/concepts/{concept}', 'unassignConcept')->name('concepts.unassign');
-            Route::get('/nodes/{node}/concepts', 'concepts')->name('concepts.index');
-            Route::post('/nodes/{node}/concepts', 'storeConcept')->name('concepts.store');
+            Route::get('/teachings', 'teachings')->name('teachings.index');
+            Route::post('/teachings', 'storeTeaching')->name('teachings.store');
+            Route::patch('/teachings/{type}/{id}', 'updateTeaching')->name('teachings.update');
+            Route::post('/teachings/{type}/{id}/status', 'changeTeachingStatus')->name('teachings.status');
+            Route::delete('/teachings/{type}/{id}', 'destroyTeaching')->name('teachings.destroy');
+        });
+
+    // DICCIONARIO DE NEGOCIO (spec 021): conceptos con léxico y reglas en texto humano
+    Route::middleware(['permission:chat.train'])->prefix('training/dictionary')->name('training.dictionary.')
+        ->controller(BusinessDictionaryController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/concepts', 'concepts')->name('concepts.index');
+            Route::post('/concepts', 'storeConcept')->name('concepts.store');
             Route::patch('/concepts/{concept}', 'updateConcept')->name('concepts.update');
             Route::delete('/concepts/{concept}', 'destroyConcept')->name('concepts.destroy');
             Route::get('/concepts/{concept}/lexicon', 'lexicon')->name('lexicon.index');
@@ -254,11 +262,6 @@ Route::post('/suma-sync-user', function (\Illuminate\Http\Request $request) {
 
 
 Route::middleware(['auth'])->group(function () {
-// Compatibilidad (spec 019): los conceptos ahora viven en nodos del grafo de conocimiento.
-// GET devuelve los conceptos nuevos en el formato antiguo para los selectores existentes;
-// la creación/edición se hace en el Centro de Aprendizaje (training/knowledge-graph).
-    Route::get('/training/concepts', [KnowledgeGraphController::class, 'legacyConcepts']);
-    Route::post('/training/concepts', [KnowledgeGraphController::class, 'legacyConceptWrite']);
-    Route::put('/training/concepts/{conceptId}', [KnowledgeGraphController::class, 'legacyConceptWrite']);
-    Route::get('/settings/concepts', fn () => redirect()->route('training.knowledge_graph.index'))->name('settings.concepts');
+// Los conceptos viven ahora en el Diccionario de negocio (spec 021).
+    Route::get('/settings/concepts', fn () => redirect()->route('training.dictionary.index'))->name('settings.concepts');
 });

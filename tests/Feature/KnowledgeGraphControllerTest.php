@@ -47,11 +47,9 @@ class KnowledgeGraphControllerTest extends TestCase
         ])->assertStatus(422);
 
         $node = '11111111-1111-4111-8111-111111111111';
-        $concept = '22222222-2222-4222-8222-222222222222';
         $this->actingAs($user)->postJson(route('training.knowledge_graph.teachings.store'), [
             'teaching_type' => 'sql_example',
             'node_id' => $node,
-            'concept_id' => $concept,
             'title' => 'Movimientos',
             'payload' => ['question' => '¿Movimientos?', 'sql' => 'SELECT 1'],
         ])->assertStatus(201)->assertJson(['status' => 'active']);
@@ -79,50 +77,5 @@ class KnowledgeGraphControllerTest extends TestCase
             ->getJson(route('training.knowledge_graph.graph'))
             ->assertForbidden();
         Http::assertNothingSent();
-    }
-
-    public function test_legacy_concepts_endpoint_lists_the_global_catalog(): void
-    {
-        Http::fake(['*/knowledge-graph/concepts' => Http::response([
-            ['id' => 'c1', 'name' => 'Movimiento por OP', 'description' => null, 'node_ids' => ['n1', 'n2'], 'lexicon_count' => 0],
-        ], 200)]);
-        $user = $this->superAdmin();
-        $this->actingAs($user)->getJson('/training/concepts')
-            ->assertOk()
-            ->assertJson([['id' => 'c1', 'short_name' => 'Movimiento por OP', 'long_name' => 'Movimiento por OP', 'node_ids' => ['n1', 'n2']]]);
-        $this->actingAs($user)->postJson('/training/concepts', ['short_name' => 'X'])->assertStatus(410);
-    }
-
-    public function test_concepts_are_created_apart_and_assigned_to_many_nodes(): void
-    {
-        Http::fake([
-            '*/knowledge-graph/concepts*' => Http::response(['id' => 'c1', 'name' => 'Movimiento por OP', 'node_ids' => []], 201),
-            '*/knowledge-graph/nodes/n1/concepts/c1' => Http::response(['id' => 'c1', 'node_ids' => ['n1']], 200),
-        ]);
-        $user = $this->superAdmin();
-        $route = fn (string $name, array $p = []) => route("training.knowledge_graph.{$name}", $p);
-
-        $this->actingAs($user)->postJson($route('concepts.create'), [])->assertStatus(422);
-        $this->actingAs($user)->postJson($route('concepts.create'), ['name' => 'Movimiento por OP', 'description' => 'x'])
-            ->assertStatus(201)->assertJsonPath('node_ids', []);
-
-        $node = '11111111-1111-4111-8111-111111111111';
-        $this->actingAs($user)->patchJson($route('concepts.update', ['concept' => 'c1']), ['node_ids' => [$node, 'no-uuid']])->assertStatus(422);
-        $this->actingAs($user)->patchJson($route('concepts.update', ['concept' => 'c1']), ['node_ids' => [$node]])->assertSuccessful();
-        Http::assertSent(fn ($req) => $req->method() === 'PATCH' && ($req['node_ids'] ?? null) === [$node]);
-
-        Http::fake(['*/knowledge-graph/nodes/*/concepts/*' => Http::response(['id' => 'c1', 'node_ids' => ['n1']], 200)]);
-        $this->actingAs($user)->putJson($route('concepts.assign', ['node' => 'n1', 'concept' => 'c1']))->assertOk()->assertJsonPath('node_ids.0', 'n1');
-        Http::assertSent(fn ($req) => $req->method() === 'PUT' && str_ends_with($req->url(), '/nodes/n1/concepts/c1'));
-    }
-
-    public function test_unassigning_conflict_message_is_passed_through(): void
-    {
-        Http::fake(['*/knowledge-graph/nodes/n1/concepts/c1' => Http::response(['detail' => 'No se puede quitar el concepto de este nodo: tiene 2 enseñanza(s) en él. Elimínalas primero.'], 409)]);
-
-        $this->actingAs($this->superAdmin())
-            ->deleteJson(route('training.knowledge_graph.concepts.unassign', ['node' => 'n1', 'concept' => 'c1']))
-            ->assertStatus(409)
-            ->assertJsonPath('message', 'No se puede quitar el concepto de este nodo: tiene 2 enseñanza(s) en él. Elimínalas primero.');
     }
 }

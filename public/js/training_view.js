@@ -214,7 +214,7 @@
 
         rulesCardsGrid.innerHTML = filtered.map(rule => {
             const meta = categoryMeta[rule.category] || { label: rule.category, bg: 'bg-slate-50 text-slate-600 border-slate-200' };
-            const conceptShort = (rule.metadata && (rule.metadata.concept_name || rule.metadata.concept_short_name)) ? (rule.metadata.concept_name || rule.metadata.concept_short_name) : '';
+            const conceptShort = (rule.metadata && (rule.metadata.node_name || rule.metadata.concept_name || rule.metadata.concept_short_name)) ? (rule.metadata.node_name || rule.metadata.concept_name || rule.metadata.concept_short_name) : '';
             const previewText = (rule.content || '').substring(0, 160) + ((rule.content || '').length > 160 ? '...' : '');
 
             return `
@@ -301,7 +301,9 @@
             `;
         }
 
-        const conceptLabel = meta.concept_name
+        const conceptLabel = meta.node_name
+            ? meta.node_name
+            : meta.concept_name
             ? meta.concept_name
             : meta.concept_long_name
             ? `[${meta.concept_short_name || ''}] ${meta.concept_long_name}`
@@ -310,7 +312,7 @@
         detailRuleMeta.innerHTML = `
             <div><strong>ID Documento:</strong> <span class="text-slate-700">${escapeHtml(rule.id)}</span></div>
             <div><strong>Categoría:</strong> <span class="text-slate-700">${escapeHtml(rule.category)}</span></div>
-            <div><strong>Concepto:</strong> <span class="text-slate-700">${escapeHtml(conceptLabel)}</span></div>
+            <div><strong>Nodo:</strong> <span class="text-slate-700">${escapeHtml(conceptLabel)}</span></div>
             <div><strong>Conexión ID:</strong> <span class="text-slate-700">${escapeHtml(meta.connection_id || 'Global')}</span></div>
             <div><strong>Registrado:</strong> <span class="text-slate-700">${rule.created_at ? new Date(rule.created_at).toLocaleString() : 'N/A'}</span></div>
             ${editInBuilderBtn}
@@ -512,7 +514,13 @@
                 btnSaveTrainingRule.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Vectorizando en pgvector...';
 
                 try {
-                    payload.concept_id = document.getElementById('trainingConceptSelect')?.value || null;
+                    payload.node_id = document.getElementById('trainingNodeSelect')?.value || null;
+                    if (!payload.node_id) {
+                        notify('warning', 'Elige el nodo al que pertenece esta regla (puedes crear uno con «+ Nodo»).', 'Falta el nodo');
+                        btnSaveTrainingRule.disabled = false;
+                        btnSaveTrainingRule.innerHTML = origHtml;
+                        return;
+                    }
                     const res = await fetch('/chat/training/train', {
                         method: 'POST',
                         headers: {
@@ -521,12 +529,6 @@
                             'X-CSRF-TOKEN': csrfToken
                         },
                         body: JSON.stringify(payload)
-                    if (!payload.concept_id) {
-                        notify('warning', 'Elige el nodo y el concepto al que pertenece esta regla (puedes crearlos con «+ Nodo» y «+ Concepto»).', 'Falta el contexto');
-                        btnSaveTrainingRule.disabled = false;
-                        btnSaveTrainingRule.innerHTML = origHtml;
-                        return;
-                    }
                     });
                     const json = await res.json();
                     if (!res.ok || !json.success) {
@@ -652,8 +654,15 @@
                     return;
                 }
 
+                const ingestNodeEl = document.getElementById('ingestNodeSelect');
+                if (!ingestNodeEl || !ingestNodeEl.value) {
+                    notify('warning', 'Elige el nodo al que pertenece este documento.', 'Falta el nodo');
+                    return;
+                }
+
                 const formData = new FormData();
                 formData.append('file', file);
+                formData.append('node_id', ingestNodeEl.value);
                 formData.append('title', (ingestTitleInput ? ingestTitleInput.value : '').trim() || file.name);
                 formData.append('department', (ingestDeptInput ? ingestDeptInput.value : '').trim() || 'General');
                 if (activeConnectionSelect && activeConnectionSelect.value) {
@@ -664,12 +673,6 @@
                 btnSubmitIngest.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Vectorizando...';
                 if (ingestProgressBanner) ingestProgressBanner.classList.remove('hidden');
 
-                const ingestConceptEl = document.getElementById('ingestConceptSelect');
-                if (!ingestConceptEl || !ingestConceptEl.value) {
-                    notify('warning', 'Elige el nodo y el concepto al que pertenece este documento.', 'Falta el contexto');
-                    return;
-                }
-                formData.append('concept_id', ingestConceptEl.value);
                 try {
                     const response = await fetch('/training/ingest', {
                         method: 'POST',

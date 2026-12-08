@@ -1,5 +1,5 @@
 /**
- * Selectores con búsqueda de Nodo y Concepto (spec 019) para los formularios de enseñanza.
+ * Selector con búsqueda de Nodo para los formularios de enseñanza (spec 019).
  *
  *   ConceptPicker.init({
  *       node: '#trainingNodeSelect',            // <select> de nodos
@@ -123,8 +123,8 @@
 
     async function init(cfg) {
         const nodeSel = document.querySelector(cfg.node);
-        const conceptSel = document.querySelector(cfg.concept);
-        if (!nodeSel || !conceptSel) return null;
+        const conceptSel = cfg.concept ? document.querySelector(cfg.concept) : null;   // el concepto es opcional (ya no pertenece al nodo)
+        if (!nodeSel) return null;
         await ensureSelect2();
 
         const state = { nodes: [], concepts: [] };
@@ -138,7 +138,7 @@
                 } catch (e) { state.nodes = []; toastErr('No se pudieron cargar los nodos: ' + e.message); }
                 fill(nodeSel, state.nodes, 'Selecciona un nodo…', selected);
                 if (!selected && state.nodes.length === 1) { nodeSel.value = state.nodes[0].id; }
-                await api_.loadConcepts(null);
+                if (conceptSel) await api_.loadConcepts(null);
             },
             async loadConcepts(selected) {
                 state.concepts = [];
@@ -159,7 +159,7 @@
                     await api_.loadNodes(node.id);
                     nodeSel.value = node.id;
                     if (window.jQuery && jQuery.fn.select2) jQuery(nodeSel).trigger('change.select2');
-                    await api_.loadConcepts(null);
+                    if (conceptSel) await api_.loadConcepts(null);
                 } catch (e) { toastErr(e.message); }
             },
             async createConcept() {
@@ -182,10 +182,10 @@
             },
         };
 
-        const onNodeChange = () => api_.loadConcepts(null);
+        const onNodeChange = () => { if (conceptSel) api_.loadConcepts(null); };
         if (window.jQuery && jQuery.fn.select2) {
             enhance(nodeSel, 'Selecciona un nodo…');
-            enhance(conceptSel, 'Selecciona un concepto…');
+            if (conceptSel) enhance(conceptSel, 'Selecciona un concepto…');
             jQuery(nodeSel).on('change', onNodeChange);
         } else {
             nodeSel.addEventListener('change', onNodeChange);

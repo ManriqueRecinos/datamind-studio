@@ -4,7 +4,7 @@
     ecosystemLabel="Vectorización & Bases de Datos"
     ecosystemIcon="fa-database"
     activeModule="Centro de Aprendizaje & Memoria de la IA"
-    activeContext="Nodos, conceptos y léxico"
+    activeContext="Nodos y reglas"
     :fullHeight="true">
 
     <main class="flex-1 w-full flex overflow-hidden rounded-none" id="kgApp"
@@ -18,9 +18,8 @@
                 <p class="font-bold text-slate-700 uppercase tracking-wider text-[10px] mb-1">¿Cómo funciona?</p>
                 <ol class="list-decimal ml-4 space-y-1">
                     <li>Crea <b>nodos</b> (áreas del negocio) y conéctalos.</li>
-                    <li>Dentro de cada nodo crea <b>conceptos</b>.</li>
-                    <li>Agrega el <b>léxico</b> de cada concepto (ej. OP = Operación de producción).</li>
-                    <li>Usa <b>Enseñar</b> para cargar conocimiento con su contexto.</li>
+                    <li>Usa <b>Enseñar</b> para cargar reglas dentro de un nodo (consultas, códigos y estados, SQL ejemplo, KPIs).</li>
+                    <li>El lenguaje de la empresa (conceptos y su léxico) va en el <a href="{{ route('training.dictionary.index') }}" class="underline font-semibold">Diccionario de negocio</a>.</li>
                 </ol>
             </div>
         </aside>
@@ -32,9 +31,6 @@
                 <div class="flex border border-slate-200">
                     <button type="button" class="kg-tab px-3 py-1.5 text-xs font-bold bg-datamind-primary text-white" data-tab="canvas">
                         <i class="fa-solid fa-diagram-project"></i> Nodos
-                    </button>
-                    <button type="button" class="kg-tab px-3 py-1.5 text-xs font-bold text-slate-600 bg-white" data-tab="concepts">
-                        <i class="fa-solid fa-lightbulb"></i> Conceptos
                     </button>
                     <button type="button" class="kg-tab px-3 py-1.5 text-xs font-bold text-slate-600 bg-white" data-tab="teachings">
                         <i class="fa-solid fa-book-open"></i> Enseñanzas
@@ -75,26 +71,10 @@
             </div>
 
             <!-- Listado de enseñanzas -->
-            <!-- Catálogo de conceptos (independientes de los nodos) -->
-            <div id="kgConceptsPane" class="hidden flex-1 overflow-auto custom-scrollbar p-4">
-                <div class="flex flex-wrap items-center gap-2 mb-3">
-                    <div class="relative">
-                        <i class="fa-solid fa-magnifying-glass absolute left-2 top-2.5 text-[11px] text-slate-400"></i>
-                        <input id="kgConceptSearch" type="text" placeholder="Buscar concepto…" class="pl-7 pr-2 py-1.5 border border-slate-200 text-xs w-64 bg-white">
-                    </div>
-                    <button type="button" id="kgBtnCatalogConcept" class="px-3 py-1.5 text-xs font-bold bg-datamind-primary text-white"><i class="fa-solid fa-plus"></i> Nuevo concepto</button>
-                    <p class="text-[11px] text-slate-500 flex-1 min-w-64"><i class="fa-solid fa-circle-info"></i> Los conceptos existen por sí solos y se asignan a uno o varios nodos. Su léxico es el mismo en todos los nodos donde estén.</p>
-                </div>
-                <div id="kgAllConcepts" class="grid grid-cols-1 xl:grid-cols-2 gap-3 items-start"></div>
-            </div>
-
             <div id="kgTeachingsPane" class="hidden flex-1 overflow-auto custom-scrollbar p-4">
                 <div class="flex flex-wrap items-end gap-2 mb-3">
                     <label class="text-[10px] font-bold text-slate-500 uppercase">Nodo
                         <select id="kgFilterNode" class="block mt-1 text-xs p-1.5 border border-slate-200 bg-white min-w-40"><option value="">Todos</option></select>
-                    </label>
-                    <label class="text-[10px] font-bold text-slate-500 uppercase">Concepto
-                        <select id="kgFilterConcept" class="block mt-1 text-xs p-1.5 border border-slate-200 bg-white min-w-40"><option value="">Todos</option></select>
                     </label>
                     <label class="text-[10px] font-bold text-slate-500 uppercase">Tipo
                         <select id="kgFilterType" class="block mt-1 text-xs p-1.5 border border-slate-200 bg-white">
@@ -113,7 +93,7 @@
                 </div>
                 <table class="w-full text-xs bg-white border border-slate-200">
                     <thead class="bg-slate-100 text-slate-600 uppercase text-[10px]">
-                        <tr><th class="text-left p-2">Título</th><th class="text-left p-2">Tipo</th><th class="text-left p-2">Nodo / Concepto</th><th class="text-left p-2">Estado</th><th class="text-right p-2">Acciones</th></tr>
+                        <tr><th class="text-left p-2">Título</th><th class="text-left p-2">Tipo</th><th class="text-left p-2">Nodo</th><th class="text-left p-2">Estado</th><th class="text-right p-2">Acciones</th></tr>
                     </thead>
                     <tbody id="kgTeachingsBody"></tbody>
                 </table>
@@ -140,7 +120,7 @@
                 <label class="block text-[10px] font-bold text-slate-500 uppercase">Conexión de base de datos
                     <select name="connection_id" class="mt-1 w-full text-xs p-2 border border-slate-200"><option value="">— Sin restricción —</option></select>
                 </label>
-                <p class="text-[10px] text-slate-400 leading-snug"><i class="fa-solid fa-circle-info"></i> Las tablas se indican en cada regla que enseñes dentro de este nodo.</p>
+                <p class="text-[10px] text-slate-400 leading-snug"><i class="fa-solid fa-circle-info"></i> Las tablas se indican en cada regla que enseñes dentro de este nodo. Los conceptos y su léxico viven en el <a href="{{ route('training.dictionary.index') }}" class="underline font-semibold">Diccionario de negocio</a>.</p>
                 <div class="flex gap-2 pt-1">
                     <button type="submit" class="flex-1 px-3 py-1.5 text-xs font-bold bg-datamind-primary text-white">Guardar nodo</button>
                     <button type="button" id="kgDeleteNode" class="px-3 py-1.5 text-xs font-bold border border-rose-300 text-rose-600 hover:bg-rose-50"><i class="fa-solid fa-trash"></i></button>
@@ -148,17 +128,6 @@
                 <div id="kgNodeEdges" class="text-[11px] text-slate-600 space-y-1"></div>
             </form>
 
-            <div class="p-4 space-y-3" id="kgConceptsSection">
-                <div class="flex items-center justify-between">
-                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Conceptos</span>
-                    <button type="button" id="kgBtnNewConcept" class="text-xs font-bold text-datamind-primary"><i class="fa-solid fa-plus"></i> Crear y asignar</button>
-                </div>
-                <div class="flex items-center gap-1.5">
-                    <div class="flex-1 min-w-0"><select id="kgAssignConcept" class="w-full"></select></div>
-                    <button type="button" id="kgBtnAssign" class="px-2.5 py-1.5 text-xs font-bold border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 whitespace-nowrap">Asignar</button>
-                </div>
-                <div id="kgConceptList" class="space-y-2" data-mode="node"></div>
-            </div>
         </aside>
     </main>
 
@@ -171,19 +140,12 @@
             </div>
             <form id="kgTeachForm" class="flex-1 overflow-y-auto custom-scrollbar p-5 space-y-4">
                 <input type="hidden" name="edit_id"><input type="hidden" name="edit_type">
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div class="grid grid-cols-1 gap-3">
                     <div>
                         <label class="text-[10px] font-bold text-slate-500 uppercase">Nodo *</label>
                         <div class="flex items-center gap-2 mt-1">
                             <div class="flex-1 min-w-0"><select name="node_id" required class="w-full"></select></div>
                             <button type="button" id="kgBtnModalNode" title="Crear nodo" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-slate-800 whitespace-nowrap"><i class="fa-solid fa-plus text-datamind-primary"></i> Nodo</button>
-                        </div>
-                    </div>
-                    <div>
-                        <label class="text-[10px] font-bold text-slate-500 uppercase">Concepto *</label>
-                        <div class="flex items-center gap-2 mt-1">
-                            <div class="flex-1 min-w-0"><select name="concept_id" required class="w-full"></select></div>
-                            <button type="button" id="kgBtnModalConcept" title="Crear concepto en el nodo elegido" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-slate-800 whitespace-nowrap"><i class="fa-solid fa-plus text-datamind-primary"></i> Concepto</button>
                         </div>
                     </div>
                 </div>
