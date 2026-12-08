@@ -136,8 +136,55 @@
                 <div id="kgNodeEdges" class="text-[11px] text-slate-600 space-y-1"></div>
             </form>
 
+            <!-- Reglas del nodo -->
+            <div id="kgNodeRulesBox" class="p-4 hidden">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-600"><i class="fa-solid fa-book-open text-amber-500"></i> Reglas del nodo (<span id="kgNodeRuleCount">0</span>)</span>
+                    <button type="button" id="kgNodeAddRule" class="text-xs font-bold text-datamind-primary"><i class="fa-solid fa-plus"></i> Regla</button>
+                </div>
+                <div id="kgNodeRules" class="space-y-1.5 max-h-[55vh] overflow-y-auto custom-scrollbar"></div>
+            </div>
+
         </aside>
     </main>
+
+    <!-- Regla cargada desde archivo: ver y editar -->
+    <div id="kgRuleModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-2xl max-h-[92vh] flex flex-col border border-slate-200 shadow-xl">
+            <div class="flex items-center justify-between px-5 py-3 border-b border-slate-200">
+                <span class="text-sm font-bold uppercase tracking-wide text-slate-800"><i class="fa-solid fa-book-open text-amber-500"></i> Regla <span id="kgRuleId" class="font-mono normal-case text-slate-500"></span></span>
+                <button type="button" class="kg-close-rule text-xs text-slate-500 hover:text-slate-800"><i class="fa-solid fa-xmark"></i> Cerrar</button>
+            </div>
+            <form id="kgRuleForm" class="flex-1 overflow-y-auto custom-scrollbar p-5 space-y-3">
+                <input type="hidden" name="teaching_id">
+                <div class="grid grid-cols-3 gap-3">
+                    <div class="text-[10px] font-bold text-slate-500 uppercase">Nodo<div id="kgRuleNode" class="mt-1 text-xs font-normal normal-case text-slate-800"></div></div>
+                    <label class="text-[10px] font-bold text-slate-500 uppercase">Tipo
+                        <select name="rule_type" class="mt-1 w-full text-xs p-2 border border-slate-200 bg-white">
+                            <option value="semantica">Semántica</option><option value="formula">Fórmula</option><option value="datos">Datos</option>
+                        </select>
+                    </label>
+                    <div class="text-[10px] font-bold text-slate-500 uppercase">Origen<div class="mt-1 text-xs font-normal normal-case text-slate-800">Archivo <code>knowledge/</code></div></div>
+                </div>
+                <label class="block text-[10px] font-bold text-slate-500 uppercase">Texto de la regla *
+                    <textarea name="text" rows="6" required class="mt-1 w-full text-xs p-2 border border-slate-200"></textarea>
+                </label>
+                <label class="block text-[10px] font-bold text-slate-500 uppercase">Tablas relacionadas <span class="normal-case font-normal">(separadas por coma; sugeridas: las vectorizadas)</span>
+                    <input name="tables" list="kgRuleTablesList" class="mt-1 w-full text-xs p-2 border border-slate-200 font-mono">
+                    <datalist id="kgRuleTablesList"></datalist>
+                </label>
+                <div id="kgRuleSqlBox" class="hidden">
+                    <p class="text-[10px] font-bold text-slate-500 uppercase">SQL de referencia <span id="kgRuleSqlRef" class="font-mono normal-case"></span> <span class="normal-case font-normal">(solo lectura; se cambia en knowledge/sql)</span></p>
+                    <pre id="kgRuleSql" class="mt-1 p-2 bg-slate-50 border border-slate-200 text-[11px] font-mono whitespace-pre-wrap max-h-48 overflow-auto"></pre>
+                </div>
+                <p class="text-[10px] text-amber-700 bg-amber-50 border border-amber-200 px-3 py-2"><i class="fa-solid fa-triangle-exclamation"></i> Lo que cambies aquí se guarda en la base y se vuelve a vectorizar. Si luego se modifica el archivo de esta regla en <code>knowledge/</code> y se vuelve a ingestar, el archivo prevalece.</p>
+            </form>
+            <div class="flex justify-end gap-2 px-5 py-3 border-t border-slate-200">
+                <button type="button" class="kg-close-rule px-3 py-1.5 text-xs font-bold border border-slate-300 text-slate-700">Cancelar</button>
+                <button type="submit" form="kgRuleForm" id="kgRuleSave" class="px-4 py-1.5 text-xs font-bold bg-datamind-primary text-white">Guardar cambios</button>
+            </div>
+        </div>
+    </div>
 
     <!-- Modal único de enseñanza -->
     <div id="kgTeachModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">

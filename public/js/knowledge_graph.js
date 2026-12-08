@@ -370,11 +370,91 @@
         nodeForm.elements.connection_id.value = node.connection_id || '';
         $('#kgDeleteNode').classList.remove('hidden');
         renderNodeEdges(node);
+        loadNodeRules(nodeId);
     }
+
+    // ---------------- reglas del nodo (lista + modal) ----------------
+    async function loadNodeRules(nodeId) {
+        const box = $('#kgNodeRulesBox'), list = $('#kgNodeRules');
+        box.classList.toggle('hidden', !nodeId);
+        if (!nodeId) return;
+        list.innerHTML = '<p class="text-[11px] text-slate-400">Cargando…</p>';
+        try {
+            const { data } = await http.get('/teachings', { params: { node_id: nodeId, limit: 500 } });
+            if (state.selectedNodeId !== nodeId) return;   // se cambió de nodo mientras cargaba
+            data.sort((a, b) => String(a.title).localeCompare(String(b.title)));
+            state.nodeRules = data;
+            $('#kgNodeRuleCount').textContent = data.length;
+            list.innerHTML = data.length ? data.map((t, i) => {
+                const text = (t.payload && (t.payload.text || t.payload.question || t.payload.formula || t.payload.kpi_name || t.payload.table_name)) || t.description || '';
+                const file = t.teaching_type === 'file_rule';
+                return `<button type="button" data-i="${i}" class="kg-node-rule w-full text-left border border-slate-200 hover:border-datamind-primary bg-white px-2.5 py-2">
+                    <div class="flex items-center gap-1.5"><span class="text-[11px] font-bold text-slate-800 truncate">${esc(t.title)}</span>
+                        <span class="ml-auto shrink-0 text-[9px] font-bold uppercase ${file ? 'text-slate-500' : 'text-datamind-primary'}">${esc(TYPE_LABELS[t.teaching_type] || t.teaching_type)}</span></div>
+                    <div class="text-[11px] text-slate-500 line-clamp-2 mt-0.5">${esc(text)}</div></button>`;
+            }).join('') : '<p class="text-[11px] text-slate-400">Este nodo todavía no tiene reglas.</p>';
+        } catch (err) { list.innerHTML = ''; showError(err); }
+    }
+
+    const ruleModal = $('#kgRuleModal');
+    const ruleForm = $('#kgRuleForm');
+
+    async function openFileRuleModal(item) {
+        const p = item.payload || {};
+        ruleForm.elements.teaching_id.value = item.id;
+        ruleForm.elements.rule_type.value = p.rule_type || 'semantica';
+        ruleForm.elements.text.value = p.text || '';
+        ruleForm.elements.tables.value = (p.tables || []).join(', ');
+        $('#kgRuleId').textContent = p.id || '';
+        $('#kgRuleNode').textContent = state.nodes.find((n) => n.id === item.node_id)?.name || '';
+        $('#kgRuleSqlBox').classList.toggle('hidden', !p.sql);
+        $('#kgRuleSqlRef').textContent = p.sql_ref || '';
+        $('#kgRuleSql').textContent = p.sql || '';
+        ruleModal.classList.remove('hidden');
+        const cid = activeConnectionId(item.node_id);
+        const list = $('#kgRuleTablesList');
+        list.innerHTML = '';
+        if (cid) {
+            try {
+                if (!objectsCache.has(cid)) {
+                    const { data } = await axios.get(`/connections/${cid}/schema/objects`, { params: { type: 'table', limit: 2000 } });
+                    objectsCache.set(cid, data);
+                    tableOptionsCache.set(cid, data.map((o) => o.object_name));
+                }
+                list.innerHTML = (objectsCache.get(cid) || []).filter((o) => o.vectorized).map((o) => `<option value="${esc(o.object_name)}"></option>`).join('');
+            } catch (e) { /* sin esquema: se escriben a mano */ }
+        }
+    }
+
+    function openRuleItem(item) {
+        if (item.teaching_type === 'file_rule') openFileRuleModal(item);
+        else openTeachModal(item);
+    }
+
+    ruleForm.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const f = ruleForm.elements;
+        const btn = $('#kgRuleSave');
+        btn.disabled = true;
+        try {
+            await http.patch(`/teachings/file_rule/${f.teaching_id.value}`, { payload: { rule_type: f.rule_type.value, text: f.text.value.trim(), tables: csv(f.tables.value) } });
+            toastOk('Regla actualizada y vectorizada.');
+            ruleModal.classList.add('hidden');
+            if (state.selectedNodeId) loadNodeRules(state.selectedNodeId);
+            if (!$('#kgTeachingsBody').closest('.hidden')) loadTeachings();
+        } catch (err) { showError(err); } finally { btn.disabled = false; }
+    });
+    $$('.kg-close-rule').forEach((b) => b.addEventListener('click', () => ruleModal.classList.add('hidden')));
+    $('#kgNodeRules').addEventListener('click', (e) => {
+        const b = e.target.closest('.kg-node-rule');
+        if (b && state.nodeRules?.[+b.dataset.i]) openRuleItem(state.nodeRules[+b.dataset.i]);
+    });
+    $('#kgNodeAddRule').addEventListener('click', () => openTeachModal());
 
     function openNewNodePanel() {
         state.selectedNodeId = null;
         renderCanvas();
+        loadNodeRules(null);
         panel.classList.remove('hidden');
         panel.classList.add('flex');
         nodeForm.reset();

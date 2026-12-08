@@ -110,7 +110,8 @@ class KnowledgeGraphController extends Controller
 
     public function updateTeaching(Request $request, string $type, string $id): JsonResponse
     {
-        abort_unless(in_array($type, self::TEACHING_TYPES, true), 404);
+        // «file_rule» = regla cargada desde knowledge/ (se edita en la base mientras su archivo no cambie)
+        abort_unless(in_array($type, [...self::TEACHING_TYPES, 'file_rule'], true), 404);
         $data = $request->validate([
             'title' => 'sometimes|string|max:200',
             'description' => 'nullable|string',

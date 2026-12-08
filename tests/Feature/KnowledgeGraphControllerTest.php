@@ -78,4 +78,26 @@ class KnowledgeGraphControllerTest extends TestCase
             ->assertForbidden();
         Http::assertNothingSent();
     }
+
+    public function test_file_rule_can_be_edited_through_the_teachings_endpoint(): void
+    {
+        Http::fake(['*/knowledge-graph/teachings/file_rule/*' => Http::response(['id' => 'x', 'teaching_type' => 'file_rule'], 200)]);
+        $id = '33333333-3333-4333-8333-333333333333';
+
+        $this->actingAs($this->superAdmin())
+            ->patchJson(route('training.knowledge_graph.teachings.update', ['type' => 'file_rule', 'id' => $id]), [
+                'payload' => ['text' => 'Nuevo texto', 'tables' => ['rollo'], 'rule_type' => 'datos'],
+            ])->assertOk();
+
+        Http::assertSent(fn ($req) => str_ends_with($req->url(), "/teachings/file_rule/{$id}") && $req['payload']['text'] === 'Nuevo texto');
+    }
+
+    public function test_unknown_teaching_type_is_not_editable(): void
+    {
+        Http::fake();
+        $this->actingAs($this->superAdmin())
+            ->patchJson(route('training.knowledge_graph.teachings.update', ['type' => 'otro', 'id' => '33333333-3333-4333-8333-333333333333']), ['title' => 'x'])
+            ->assertNotFound();
+        Http::assertNothingSent();
+    }
 }
