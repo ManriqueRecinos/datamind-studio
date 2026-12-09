@@ -165,6 +165,11 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/', [SettingsController::class, 'index'])->name('index');
         Route::post('/preferences', [SettingsController::class, 'savePreferences'])->name('preferences');
 
+        // Ajustes del modelo del chat (temperatura / longitud). El controlador exige rol admin o super-admin.
+        Route::get('/llm', [\App\Http\Controllers\LlmSettingsController::class, 'index'])->name('llm.index');
+        Route::put('/llm', [\App\Http\Controllers\LlmSettingsController::class, 'update'])->name('llm.update');
+        Route::delete('/llm', [\App\Http\Controllers\LlmSettingsController::class, 'reset'])->name('llm.reset');
+
         // Administración de Usuarios & Auditoría IA (Requiere permiso users.manage o roles.manage)
         Route::middleware(['permission:users.manage,roles.manage'])->prefix('users')->name('users.')->group(function () {
             Route::get('/', [UserController::class, 'index'])->name('index');

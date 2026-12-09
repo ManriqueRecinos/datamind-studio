@@ -92,6 +92,17 @@
                     </span>
                 </a>
             @endif
+
+            @if($ecosystemKey === 'settings' && Route::has('settings.llm.index') && in_array(auth()->user()?->role?->slug, \App\Http\Controllers\LlmSettingsController::ADMIN_ROLES, true))
+                @php $llmActive = request()->routeIs('settings.llm.*'); @endphp
+                <a href="{{ route('settings.llm.index') }}"
+                   class="{{ $llmActive ? 'px-2.5 py-1.5 border-l-2 border-l-datamind-primary bg-datamind-neutral/40 text-xs font-semibold text-datamind-primary transition-all duration-150 flex items-center justify-between' : 'px-2.5 py-1.5 border-l-2 border-l-transparent text-xs text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-all duration-150 flex items-center justify-between' }}">
+                    <span class="flex items-center gap-2">
+                        <i class="fa-solid fa-sliders text-datamind-primary text-xs"></i>
+                        <span>Ajustes del modelo</span>
+                    </span>
+                </a>
+            @endif
         </div>
     </div>
 @endif

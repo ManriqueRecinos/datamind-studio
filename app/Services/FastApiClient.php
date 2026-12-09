@@ -891,4 +891,47 @@ class FastApiClient
             return ['success' => false, 'message' => $e->getMessage()];
         }
     }
+    /**
+     * Ajustes del modelo del chat (GET/PUT/DELETE /settings/llm). Solo parámetros de generación, nunca claves ni modelo.
+     */
+    private function llmSettingsRequest(string $method, array $payload, ?string $scope, string $userId, string $userRole): array
+    {
+        try {
+            $req = Http::withToken($this->apiKey)
+                ->withHeaders(['X-User-Id' => $userId, 'X-User-Role' => $userRole])
+                ->acceptJson()->timeout(15);
+            $url = "{$this->baseUrl}/settings/llm" . ($scope ? '?scope=' . urlencode($scope) : '');
+            $response = match ($method) {
+                'GET' => $req->get($url),
+                'PUT' => $req->put($url, $payload),
+                'DELETE' => $req->delete($url),
+            };
+            if ($response->successful()) {
+                return ['success' => true, 'data' => $response->json()];
+            }
+            $msg = match ($response->status()) {
+                403 => 'El backend rechazó el acceso: tu rol no es administrador.',
+                422 => 'Valor fuera de rango: ' . ($response->json('detail') ?? ''),
+                default => 'El backend respondió ' . $response->status() . '.',
+            };
+            return ['success' => false, 'message' => $msg, 'status' => $response->status()];
+        } catch (\Throwable $e) {
+            return ['success' => false, 'message' => 'El backend del chat no responde. Verifica que esté encendido.'];
+        }
+    }
+
+    public function getLlmSettings(string $userId, string $userRole): array
+    {
+        return $this->llmSettingsRequest('GET', [], null, $userId, $userRole);
+    }
+
+    public function updateLlmSettings(array $changes, string $userId, string $userRole): array
+    {
+        return $this->llmSettingsRequest('PUT', $changes, null, $userId, $userRole);
+    }
+
+    public function resetLlmSettings(?string $scope, string $userId, string $userRole): array
+    {
+        return $this->llmSettingsRequest('DELETE', [], $scope, $userId, $userRole);
+    }
 }
