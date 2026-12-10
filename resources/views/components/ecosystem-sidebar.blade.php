@@ -93,6 +93,16 @@
                 </a>
             @endif
 
+            @if($ecosystemKey === 'vectorization' && Route::has('flow.index') && auth()->user()?->hasPermission('chat.train'))
+                <a href="{{ route('flow.index') }}"
+                   class="{{ request()->routeIs('flow.*') ? 'px-2.5 py-1.5 border-l-2 border-l-datamind-primary bg-datamind-neutral/40 text-xs font-semibold text-datamind-primary transition-all duration-150 flex items-center justify-between' : 'px-2.5 py-1.5 border-l-2 border-l-transparent text-xs text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-all duration-150 flex items-center justify-between' }}">
+                    <span class="flex items-center gap-2">
+                        <i class="fa-solid fa-diagram-project text-datamind-primary text-xs"></i>
+                        <span>Flujo del asistente</span>
+                    </span>
+                </a>
+            @endif
+
             @if($ecosystemKey === 'settings' && Route::has('settings.llm.index') && in_array(auth()->user()?->role?->slug, \App\Http\Controllers\LlmSettingsController::ADMIN_ROLES, true))
                 @php $llmActive = request()->routeIs('settings.llm.*'); @endphp
                 <a href="{{ route('settings.llm.index') }}"
